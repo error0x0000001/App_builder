@@ -268,6 +268,7 @@ export const appsApi = {
   setAssignments: (key, items) => put(`/apps/${key}/assignments`, { items }),
   app: (key) => get(`/apps/${key}`),
   createRoute: (key, body) => post(`/apps/${key}/routes`, body),
+  createRecordPage: (key, body) => post(`/apps/${key}/record-pages`, body),
   updateRoute: (id, body) => patch(`/apps/routes/${id}`, body),
   deleteRoute: (id) => del(`/apps/routes/${id}`),
   orderRoutes: (ids) => put('/apps/routes-order', { ids }),

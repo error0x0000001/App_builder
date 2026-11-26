@@ -50,11 +50,14 @@ const comparable = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? ''
 const searchable = (v) => String(comparable(v) ?? '').toLowerCase();
 
 /** Sample records are keyed by object and row number, and every field draws from its own stream — so the table row you click and the details popup it opens agree. */
-const recordIdOf = (block, i) => `${String(block.objectId ?? block.id).slice(0, 8)}-${i + 1}`;
-const cellOf = (block, f, i) => sampleValue(f, i, rng(hash(block.objectId ?? block.id) + i * 7919 + hash(f.key)));
+export const saltOf = (recordId) => (recordId ? hash(recordId).toString(36) : null);
+const recordIdOf = (block, i) => `${String(block.objectId ?? block.id).slice(0, 8)}-${block.salt ? `${block.salt}x` : ''}${i + 1}`;
+const cellOf = (block, f, i, salt = block.salt) => sampleValue(f, i, rng(hash(block.objectId ?? block.id) + i * 7919 + hash(f.key) + (salt ? hash(salt) : 0)));
+/** `<object>-<n>` or, for rows related to another record, `<object>-<salt>x<n>`. */
+const parseRecord = (recordId) => { const m = String(recordId ?? '').split('-').pop().match(/^(?:([0-9a-z]+)x)?(\d+)$/); return { i: m ? Math.max(0, Number(m[2]) - 1) : 0, salt: m?.[1] ?? null }; };
 export function sampleTable({ block, fields, query }) {
   const cols = fields.length ? fields : [];
-  const total = 137;
+  const total = block.salt ? 3 + (hash(block.salt) % 9) : 137; // rows related to one record are few
   let rows = Array.from({ length: total }, (_, i) => ({ id: recordIdOf(block, i), cells: Object.fromEntries(cols.map((f) => [f.key, cellOf(block, f, i)])) }));
   if (query.q) rows = rows.filter((row) => Object.values(row.cells).some((v) => searchable(v).includes(query.q.toLowerCase())));
   const sortKey = query.sort ?? block.settings?.defaultSortField; const dir = (query.dir ?? block.settings?.defaultSortDir ?? 'asc') === 'desc' ? -1 : 1;
@@ -74,7 +77,7 @@ function labelsFor(s, dim) {
 }
 
 export function sampleChart({ block, objectFields }) {
-  const s = block.settings ?? {}; const r = rng(hash(block.id));
+  const s = block.settings ?? {}; const r = rng(hash(block.id) + (block.salt ? hash(block.salt) : 0));
   const dim = objectFields.find((f) => f.key === s.dimensionField);
   const type = s.chartType ?? 'bar';
   let labels = labelsFor(s, dim).slice(0, s.rowLimit ?? 12);
@@ -101,10 +104,10 @@ export function sampleChart({ block, objectFields }) {
 
 /** One card per group of a choice field (or one total card): value, trend and a sparkline. */
 export function sampleStats({ block, objectFields }) {
-  const s = block.settings ?? {}; const r = rng(hash(block.id));
+  const s = block.settings ?? {}; const r = rng(hash(block.id) + (block.salt ? hash(block.salt) : 0));
   const group = objectFields.find((f) => f.key === s.groupField);
   const names = group ? (group.type === 'status_path' ? group.settings?.stages : group.settings?.values ?? []).map((v) => v.label) : [];
-  const scale = !s.measureFn || s.measureFn === 'count' ? 80 : 6000;
+  const scale = (!s.measureFn || s.measureFn === 'count' ? 80 : 6000) / (block.salt ? 8 : 1);
   const cards = (names.length ? names : ['Total']).slice(0, s.cardLimit ?? 4).map((label) => ({ label, value: Math.round(r() * scale + scale * 0.2), delta: Math.round((r() - 0.3) * 24), spark: Array.from({ length: 10 }, () => Math.round(r() * 50 + 10)) }));
   return { cards, measure: { fn: s.measureFn ?? 'count', field: s.measureField ?? null }, sample: true };
 }
@@ -129,8 +132,8 @@ export function sampleCalendar({ block, objectFields, now = new Date() }) {
 }
 
 export function sampleRecordFields({ block, fields, recordId }) {
-  const n = Number(String(recordId ?? '').split('-').pop()); const i = Number.isInteger(n) && n > 0 ? n - 1 : 0;
-  return { recordId: recordId ?? recordIdOf(block, 0), fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i) })), sample: true };
+  const { i, salt } = parseRecord(recordId);
+  return { recordId: recordId ?? recordIdOf(block, 0), fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i, salt) })), sample: true };
 }
 
 export function sampleCards({ block, fields, objectFields, query }) {
@@ -139,26 +142,25 @@ export function sampleCards({ block, fields, objectFields, query }) {
   return { cards: table.rows.map((row) => ({ id: row.id, title: title ? comparable(row.cells[title.key]) : row.id, fields: fields.filter((f) => f.key !== title?.key).map((f) => ({ key: f.key, label: f.label, type: f.type, value: row.cells[f.key] })) })), total: table.total, page: table.page, pageSize: table.pageSize, sample: true };
 }
 
-const recordNumber = (recordId) => { const n = Number(String(recordId ?? '').split('-').pop()); return Number.isInteger(n) && n > 0 ? n - 1 : 0; };
 
 /** The header of one record: title, subtitle, status and a few key facts, from the same sample record the details show. */
 export function sampleHeader({ block, objectFields, fields, recordId, label }) {
-  const s = block.settings ?? {}; const i = recordNumber(recordId);
+  const s = block.settings ?? {}; const { i, salt } = parseRecord(recordId);
   const field = (key) => objectFields.find((f) => f.key === key);
-  const val = (f) => (f ? cellOf(block, f, i) : null);
+  const val = (f) => (f ? cellOf(block, f, i, salt) : null);
   const title = field(s.titleField); const sub = field(s.subtitleField); const status = field(s.statusField);
   const t = val(title); const st = val(status);
   return {
     recordId: recordId ?? recordIdOf(block, 0), objectLabel: label ?? 'Record',
     title: t ? String(comparable(t)) : `${label ?? 'Record'} ${i + 1}`, subtitle: sub ? String(comparable(val(sub))) : null,
     status: st && typeof st === 'object' ? st : null, showCover: s.showCover ?? true,
-    facts: fields.filter((f) => ![title?.key, sub?.key, status?.key].includes(f.key)).slice(0, 4).map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i) })), sample: true,
+    facts: fields.filter((f) => ![title?.key, sub?.key, status?.key].includes(f.key)).slice(0, 4).map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i, salt) })), sample: true,
   };
 }
 
 /** A feed of what happened to a record (who, what, when), deterministic per record. */
 export function sampleTimeline({ block, recordId }) {
-  const s = block.settings ?? {}; const i = recordNumber(recordId); const r = rng(hash(block.objectId ?? block.id) + i * 31);
+  const s = block.settings ?? {}; const { i, salt } = parseRecord(recordId); const r = rng(hash(block.objectId ?? block.id) + i * 31 + (salt ? hash(salt) : 0));
   const kinds = [
     { kind: 'edit', text: 'Changed the weight', detail: null }, { kind: 'status', text: 'Moved the stage to', detail: ['Sent', 'Delivered', 'Draft'] },
     { kind: 'comment', text: 'Left a comment', detail: ['Customer asked to reschedule.', 'Picked up from the depot.', 'Waiting for the customs paperwork.'] },

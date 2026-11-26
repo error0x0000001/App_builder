@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../../components/ui/DropdownMenu.jsx';
 import { DataScopeModal } from '../studio/DataScopeModal.jsx';
+import { RelatedModal } from '../studio/RelatedModal.jsx';
 import { FieldsPopover, ButtonsPopover } from '../studio/BlockPopovers.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Icon } from '../../../components/ui/Icon.jsx';
@@ -13,7 +14,8 @@ import { cn } from '../../../lib/cn.js';
 
 /** Every block sits in this frame: title, toolbar buttons, and — in Studio mode — the controls to move, configure and remove it. */
 export function BlockFrame({ block, children, onSettings, toolbar, bare = false, card = false, footerActions = false, hideHeader = false }) {
-  const { studio, run, startBlockDrag, dragBlockId, meta } = useStudio();
+  const { studio, run, startBlockDrag, dragBlockId, meta, frame } = useStudio();
+  const [folded, setFolded] = useState(Boolean(block.collapsible && block.collapsed));
   const kind = block.kind;
   const gear = useRef(null);
   const [panel, setPanel] = useState(null);
@@ -32,6 +34,9 @@ export function BlockFrame({ block, children, onSettings, toolbar, bare = false,
               <DropdownMenuContent align="end">
                 <DropdownMenuItem icon="settings" onSelect={onSettings}>Edit block…</DropdownMenuItem>
                 {k?.scoped && <DropdownMenuItem icon="filter" onSelect={() => setPanel('scope')}>Data scope{block.dataScope ? ' • set' : '…'}</DropdownMenuItem>}
+                {k?.scoped && frame?.object && <DropdownMenuItem icon="link" onSelect={() => setPanel('related')}>Related to this {frame.object.label.toLowerCase()}{block.relatedField ? ' • set' : '…'}</DropdownMenuItem>}
+                <DropdownMenuItem icon="chevron-down" onSelect={() => run(() => appsApi.updateBlock(block.id, { collapsible: !block.collapsible })).catch(() => {})}>{block.collapsible ? 'Not collapsible' : 'Make collapsible'}</DropdownMenuItem>
+                {block.collapsible && <DropdownMenuItem icon="chevron-up" onSelect={() => run(() => appsApi.updateBlock(block.id, { collapsed: !block.collapsed })).catch(() => {})}>{block.collapsed ? 'Open by default' : 'Collapsed by default'}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 {[['up', 'chevron-up', 'Move up'], ['down', 'chevron-down', 'Move down'], ['left', 'chevron-left', 'Move left'], ['right', 'chevron-right', 'Move right']].map(([d, icon, label]) => (
                   <DropdownMenuItem key={d} icon={icon} onSelect={() => run(() => appsApi.moveBlock(block.id, d)).catch(() => {})}>{label}</DropdownMenuItem>
@@ -43,19 +48,21 @@ export function BlockFrame({ block, children, onSettings, toolbar, bare = false,
           </span>
         </div>
       )}
+      {panel === 'related' && <RelatedModal block={block} onClose={() => setPanel(null)} />}
       {panel === 'scope' && <DataScopeModal block={block} onClose={() => setPanel(null)} />}
       {panel === 'fields' && <FieldsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
-      {!hideHeader && ((block.showTitle && block.title) || (!footerActions && block.actions.block.length > 0) || toolbar) ? (
+      {!hideHeader && ((block.showTitle && block.title) || block.collapsible || (!footerActions && block.actions.block.length > 0) || toolbar) ? (
         <header className="flex flex-wrap items-center gap-3 px-1 pb-1 pt-2">
-          {block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}</h3>}
-          {!(block.showTitle && block.title) && <span className="flex-1" />}
+          {block.collapsible && <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Open' : 'Fold'} ${block.title || kind}`} onClick={() => setFolded((f) => !f)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon name={folded ? 'chevron-right' : 'chevron-down'} className="size-4 shrink-0 text-muted" /><h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title || kind}</h3></button>}
+          {!block.collapsible && block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}</h3>}
+          {!block.collapsible && !(block.showTitle && block.title) && <span className="flex-1" />}
           {toolbar}
           {!footerActions && <ActionBar actions={block.actions.block} />}
         </header>
       ) : null}
-      <div className="min-h-0 flex-1 px-1 py-3">{children}</div>
-      {footerActions && block.actions.block.length > 0 && <footer className="px-1 py-3"><ActionBar actions={block.actions.block} /></footer>}
+      {!folded && <div className="min-h-0 flex-1 px-1 py-3">{children}</div>}
+      {!folded && footerActions && block.actions.block.length > 0 && <footer className="px-1 py-3"><ActionBar actions={block.actions.block} /></footer>}
     </section>
   );
 }

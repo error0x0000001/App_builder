@@ -198,6 +198,56 @@ describe('blocks, layout and buttons', () => {
     assert.equal((await m.post(`${A}/actions/${(await layout()).actions.row.find((a) => a.kind === 'edit').id}/popup`, {})).status, 403, 'only admins build popups');
   });
 
+  it('details page template: top zone, tabs, right-hand column, related tables scoped to the record; open-this-page on buttons', async () => {
+    const c = await boss(); await newApp(c);
+    const lead = (await c.post('/objects', { key: 'Prospect', label: 'Prospect', pluralLabel: 'Prospects' })).body.object;
+    const task = (await c.post('/objects', { key: 'Errand', label: 'Errand', pluralLabel: 'Errands' })).body.object;
+    const addField = (o, body) => c.post(`/objects/${o.id}/fields`, { settings: {}, ...body });
+    await addField(lead, { key: 'name', label: 'Name', type: 'text' }); await addField(lead, { key: 'email', label: 'Email', type: 'email' });
+    await addField(task, { key: 'title', label: 'Title', type: 'text' });
+    await addField(task, { key: 'status', label: 'Status', type: 'picklist', settings: { values: [{ value: 'open', label: 'Open' }, { value: 'done', label: 'Done' }] } });
+    await addField(task, { key: 'lead', label: 'Lead', type: 'lookup', settings: { target: 'Prospect' } });
+    const created = await c.post(`${A}/logistics/record-pages`, { objectId: lead.id, title: 'Prospect page' });
+    assert.equal(created.status, 201);
+    const routeId = created.body.route.id;
+    const page = (await c.get(`${A}/pages/${routeId}`)).body;
+    assert.deepEqual(page.tabs.map((t) => t.title), ['Details', 'Errands'], 'the top and side zones are not tabs');
+    assert.equal(page.frame.object.key, 'Prospect'); assert.equal(page.frame.showSide, true);
+    const kinds = (l) => l.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks.map((b) => b.kind)));
+    assert.deepEqual(kinds(page.frame.top), ['record_header', 'stats', 'buttons']);
+    assert.deepEqual(kinds(page.frame.side), ['list', 'timeline']);
+    assert.deepEqual(kinds(page.layout), ['details']);
+    const stats = page.frame.top.rows[1].columns[0].blocks[0];
+    assert.equal(stats.relatedField, 'lead'); assert.equal(stats.object.key, 'Errand');
+    assert.ok(page.frame.side.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).every((b) => b.collapsible));
+    const tasksTab = page.tabs[1];
+    const tasks = (await c.get(`${A}/pages/${routeId}?tab=${tasksTab.id}`)).body.layout.rows[0].columns[0].blocks[0];
+    assert.equal(tasks.kind, 'table'); assert.equal(tasks.relatedField, 'lead');
+    // related rows depend on the record; a different record has different tasks
+    const a = (await c.get(`${A}/blocks/${tasks.id}/data?recordId=lead-1`)).body; const b = (await c.get(`${A}/blocks/${tasks.id}/data?recordId=lead-2`)).body;
+    assert.ok(a.total >= 3 && a.total <= 11 && a.total !== 137);
+    assert.notDeepEqual(a.rows.map((r) => r.id), b.rows.map((r) => r.id));
+    // validation of "related to this record"
+    assert.equal((await c.patch(`${A}/blocks/${tasks.id}`, { relatedField: 'title' })).status, 400, 'only a lookup that points at the page’s object');
+    assert.equal((await c.patch(`${A}/blocks/${tasks.id}`, { relatedField: null, collapsible: true, collapsed: true })).status, 204);
+    const { tabId } = await home(c);
+    const plain = (await block(c, tabId, { kind: 'table', objectId: task.id })).body.id;
+    assert.equal((await c.patch(`${A}/blocks/${plain}`, { relatedField: 'lead' })).status, 400, 'an ordinary page has no record');
+    // a buttons block works on the page's object; "open this page" points a button at an existing page
+    const btn = page.frame.top.rows[2].columns[0].blocks[0].actions.block.find((x) => x.kind === 'edit');
+    const popup = (await c.post(`${A}/actions/${btn.id}/popup`, {})).body;
+    assert.equal((await c.get(`${A}/pages/${popup.routeId}`)).body.layout.rows[0].columns[0].blocks[0].object.key, 'Prospect');
+    const list = (await block(c, tabId, { kind: 'table', objectId: lead.id })).body.id;
+    const routeOfHome = (await c.get(`${A}/logistics`)).body.routes.find((r) => r.type === 'page' && !r.hidden).id;
+    const view = (await c.get(`${A}/pages/${routeOfHome}`)).body.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).find((x) => x.id === list).actions.row.find((x) => x.kind === 'view');
+    assert.equal((await c.patch(`${A}/actions/${view.id}`, { popupRouteId: routeId, openMode: 'page' })).status, 200);
+    const after = (await c.get(`${A}/pages/${routeOfHome}`)).body.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).find((x) => x.id === list).actions.row.find((x) => x.id === view.id);
+    assert.equal(after.popupRouteId, routeId);
+    assert.equal((await c.delete(`${A}/actions/${view.id}`)).status, 204);
+    assert.equal((await c.get(`${A}/pages/${routeId}`)).status, 200, 'deleting a button never deletes a page you built');
+    assert.equal((await c.post(`${A}/logistics/record-pages`, { objectId: '0198f000-0000-7000-8000-000000000000', title: 'x' })).status, 400);
+  });
+
   it('changes a block’s settings, title and fields; only real fields of its object are accepted', async () => {
     const c = await boss(); await newApp(c); const object = await shipment(c);
     const { tabId } = await home(c);

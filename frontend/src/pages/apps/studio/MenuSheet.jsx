@@ -8,6 +8,7 @@ import { PromptDialog } from '../../../components/ui/PromptDialog.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { DropIndicator, beginDrag, gripClass } from '../../../components/ui/dnd.jsx';
 import { Sheet } from '../../../components/ui/Sheet.jsx';
+import { RecordPageModal } from './RecordPageModal.jsx';
 import { Switch } from '../../../components/ui/Switch.jsx';
 import { ErrorBox } from '../../setup/objects/shared.jsx';
 import { useStudio } from '../useApps.js';
@@ -19,7 +20,7 @@ export function MenuSheet({ appKey, routes: all, meta, onClose }) {
   const routes = all.filter((r) => r.type !== 'popup'); // popups belong to buttons, not to the menu
   const { run } = useStudio();
   const [adding, setAdding] = useState(null); const [renaming, setRenaming] = useState(null); const [error, setError] = useState(null);
-  const [linkUrl, setLinkUrl] = useState('https://');
+  const [linkUrl, setLinkUrl] = useState('https://'); const [recordPage, setRecordPage] = useState(false);
   const send = (fn) => run(fn).then(() => setError(null)).catch((e) => { setError(e); throw e; });
   const groups = routes.filter((r) => r.type === 'group');
   const siblings = (r) => routes.filter((x) => (x.parentId ?? null) === (r.parentId ?? null));
@@ -55,6 +56,7 @@ export function MenuSheet({ appKey, routes: all, meta, onClose }) {
         <ErrorBox error={error} />
         <div className="flex flex-wrap gap-2">
           {[['group', 'Add a group'], ['page', 'Add a page'], ['link', 'Add a link']].map(([type, label]) => <Button key={type} size="sm" variant="neutral" onClick={() => setAdding(type)}><Icon name="plus" />{label}</Button>)}
+          <Button size="sm" variant="neutral" onClick={() => setRecordPage(true)}><Icon name="file-search" />Add a details page</Button>
         </div>
         {adding === 'link' && <Input label="Address for new links" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} hint="Used when you add a link." />}
         {rows.length === 0 && <p className="text-sm text-muted">The menu is empty.</p>}
@@ -78,6 +80,7 @@ export function MenuSheet({ appKey, routes: all, meta, onClose }) {
         </ul>
       </div>
       {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
+      {recordPage && <RecordPageModal appKey={appKey} onClose={() => setRecordPage(false)} />}
       <PromptDialog open={Boolean(adding)} title={adding === 'group' ? 'New group' : adding === 'link' ? 'New link' : 'New page'} confirmLabel="Add" onClose={() => setAdding(null)} onSubmit={(title) => send(() => appsApi.createRoute(appKey, { type: adding, title, icon: TYPE_ICON[adding] === 'folder' ? 'folder' : '', ...(adding === 'link' ? { linkUrl } : {}) }))} />
       <PromptDialog key={renaming?.id} open={Boolean(renaming)} title="Rename" initial={renaming?.title} onClose={() => setRenaming(null)} onSubmit={(title) => send(() => appsApi.updateRoute(renaming.id, { title }))} />
     </Sheet>

@@ -13,7 +13,8 @@ import { Tabs } from '../../../components/ui/Tabs.jsx';
 import { gripClass, useSortable } from '../../../components/ui/dnd.jsx';
 import { Textarea } from '../../../components/ui/Textarea.jsx';
 import { ErrorBox } from '../../setup/objects/shared.jsx';
-import { useStudio } from '../useApps.js';
+import { useApp, useStudio } from '../useApps.js';
+import { useParams } from 'react-router-dom';
 
 const move = (list, i, d) => { const n = [...list]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; };
 
@@ -84,6 +85,8 @@ export function BlockSheet({ block, meta, onClose }) {
 /** One group of buttons (toolbar or each row): drag to reorder, edit in place. Saved immediately; what they do comes later. */
 function ActionScope({ block, kind, meta, send, scope }) {
   const list = block.actions[scope];
+  const { appKey } = useParams(); const app = useApp(appKey);
+  const pages = (app.data?.routes ?? []).filter((r) => r.type === 'page' && r.recordObjectId); // details pages a button can open
   const sort = useSortable({ ids: list.map((a) => a.id), onReorder: (ids) => send(() => appsApi.orderActions(block.id, scope, ids)).catch(() => {}) });
   const [adding, setAdding] = useState(null);
   return (
@@ -105,6 +108,7 @@ function ActionScope({ block, kind, meta, send, scope }) {
               <Select aria-label="Style" options={meta.actionStyles} value={a.style} onChange={(style) => send(() => appsApi.updateAction(a.id, { style }))} />
               <Select aria-label="Opens" options={meta.openModes} value={a.openMode} onChange={(openMode) => send(() => appsApi.updateAction(a.id, { openMode }))} />
             </div>
+            {a.openMode !== 'none' && ['view', 'edit', 'add_new', 'duplicate', 'custom'].includes(a.kind) && <Select aria-label="Opens page" options={[{ value: '', label: 'Its own page (created for this button)' }, ...pages.map((r) => ({ value: r.id, label: r.title }))]} value={a.popupRouteId ?? ''} onChange={(v) => send(() => appsApi.updateAction(a.id, { popupRouteId: v || null }))} hint="Open a details page you designed instead of a page of its own." />}
             <Switch label="Hidden" checked={a.hidden} onChange={(e) => send(() => appsApi.updateAction(a.id, { hidden: e.target.checked }))} />
           </div>
         ))}

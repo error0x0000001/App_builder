@@ -65,6 +65,7 @@ export function appsRoutes({ tokens, membershipLookup, appService: apps, workspa
 
   router.get('/:key/assignments', admin, validate({ params: key }), async (req, res) => res.json(await apps.getAssignments(t(req), req.params.key)));
   router.put('/:key/assignments', ...write, validate({ params: key, body: S.assignmentsSchema }), async (req, res) => res.json(await apps.setAssignments({ tenantId: t(req), userId: u(req), key: req.params.key, items: req.valid.body.items })));
+  router.post('/:key/record-pages', ...write, validate({ params: key, body: S.recordPageSchema }), async (req, res) => res.status(201).json({ route: await apps.createRecordPage({ tenantId: t(req), userId: req.auth.userId, key: req.params.key, body: req.body }) }));
   router.post('/:key/routes', ...write, validate({ params: key, body: S.routeBodySchema }), async (req, res) => res.status(201).json({ route: await apps.createRoute({ tenantId: t(req), userId: u(req), key: req.params.key, body: req.valid.body }) }));
   router.get('/:key', validate({ params: key }), async (req, res) => sendCached(req, res, await apps.appBundle({ ...read(req), key: req.params.key })));
   router.patch('/:key', ...write, validate({ params: key, body: S.appPatchSchema }), async (req, res) => res.json({ app: await apps.updateApp({ tenantId: t(req), userId: u(req), key: req.params.key, body: req.valid.body }) }));

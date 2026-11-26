@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
-import { sampleCalendar, sampleCards, sampleChart, sampleKanban, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
+import { sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
 const TTL = { ttlMs: 300_000 };
@@ -140,7 +140,8 @@ export class AppService {
   async updateTab({ tenantId, userId, tabId, body }) { const tab = await this.#tab(tenantId, tabId); const t = await this.r.updateTab(tenantId, tabId, body); await this.#changed(tenantId, userId, 'tab-update', `Updated tab ${tab.title}`); return t; }
   async deleteTab({ tenantId, userId, tabId }) {
     const tab = await this.#tab(tenantId, tabId);
-    if ((await this.r.tabs(tab.routeId)).length <= 1) throw new ConflictError('A page needs at least one tab');
+    if (tab.kind !== 'tab') throw new ConflictError('The top zone and the right-hand column can’t be deleted');
+    if ((await this.r.tabs(tab.routeId)).filter((t) => t.kind === 'tab').length <= 1) throw new ConflictError('A page needs at least one tab');
     await this.r.deleteTab(tenantId, tabId);
     await this.#changed(tenantId, userId, 'tab-delete', `Deleted tab ${tab.title}`);
   }
@@ -155,9 +156,15 @@ export class AppService {
     await this.#assertVisible(tenantId, { id: route.appId }, auth, membership, workspaceId);
     if (!['page', 'popup'].includes(route.type)) throw new ValidationError({ routeId: 'This is not a page' });
     return this.#cached(tenantId, `page:${routeId}:${tabId ?? ''}`, async () => {
-      const tabs = (await this.r.tabs(routeId));
+      const all = await this.r.tabs(routeId); const tabs = all.filter((t) => t.kind === 'tab');
       const tab = tabs.find((t) => t.id === tabId) ?? tabs.find((t) => !t.hidden) ?? tabs[0];
-      return { route: { id: route.id, appKey: route.appKey, title: route.title, icon: route.icon, showHeader: route.showHeader, enableTabs: route.enableTabs }, tabs, tabId: tab?.id ?? null, layout: tab ? await this.#layout(tenantId, tab.id) : { rows: [] } };
+      const out = { route: { id: route.id, appKey: route.appKey, title: route.title, icon: route.icon, showHeader: route.showHeader, enableTabs: route.enableTabs }, tabs, tabId: tab?.id ?? null, layout: tab ? await this.#layout(tenantId, tab.id) : { rows: [] } };
+      if (route.recordObjectId) { // a details page: the frame around the tabs — a top zone and an optional right-hand column
+        const top = all.find((t) => t.kind === 'top'); const side = all.find((t) => t.kind === 'side');
+        const object = await this.objectDefs.get(tenantId, route.recordObjectId).then((o) => ({ id: o.object.id, key: o.object.key, label: o.object.label, pluralLabel: o.object.pluralLabel })).catch(() => null);
+        out.frame = { object, showSide: route.showSide, topTabId: top?.id ?? null, sideTabId: side?.id ?? null, top: top ? await this.#layout(tenantId, top.id) : { rows: [] }, side: side ? await this.#layout(tenantId, side.id) : { rows: [] } };
+      }
+      return out;
     });
   }
 
@@ -168,7 +175,7 @@ export class AppService {
     await Promise.all(objectIds.map(async (id) => { try { const { object } = await this.objectDefs.get(tenantId, id); objects.set(id, { id: object.id, key: object.key, label: object.label, pluralLabel: object.pluralLabel, icon: object.icon, color: object.color }); } catch { /* deleted */ } }));
     const fieldsOf = (id) => l.fields.filter((f) => f.blockId === id).map(({ blockId, ...f }) => f);
     const actionsOf = (id, scope) => l.actions.filter((a) => a.blockId === id && a.scope === scope).map(({ blockId, scope: _s, ...a }) => a);
-    const block = (b) => ({ id: b.id, kind: b.kind, title: b.title, showTitle: b.showTitle, heightPx: b.heightPx, dataScope: b.dataScope ?? null, object: objects.get(b.objectId) ?? null, settings: { ...defaultSettings(b.kind), ...(l.settings[b.id] ?? {}) }, fields: fieldsOf(b.id), actions: { block: actionsOf(b.id, 'block'), row: actionsOf(b.id, 'row') } });
+    const block = (b) => ({ id: b.id, kind: b.kind, title: b.title, showTitle: b.showTitle, heightPx: b.heightPx, dataScope: b.dataScope ?? null, collapsible: b.collapsible, collapsed: b.collapsed, relatedField: b.relatedField ?? null, object: objects.get(b.objectId) ?? null, settings: { ...defaultSettings(b.kind), ...(l.settings[b.id] ?? {}) }, fields: fieldsOf(b.id), actions: { block: actionsOf(b.id, 'block'), row: actionsOf(b.id, 'row') } });
     return { rows: l.rows.map((row) => ({ id: row.id, columns: l.columns.filter((c) => c.rowId === row.id).map((c) => ({ id: c.id, widthPct: c.widthPct, blocks: l.blocks.filter((b) => b.columnId === c.id).map(block) })) })) };
   }
 
@@ -191,10 +198,11 @@ export class AppService {
     }
     const parsed = parseBlockSettings(body.kind, body.settings ?? {});
     if (parsed.issues) throw new ValidationError(Object.fromEntries(parsed.issues.map((i) => [i.path, i.message])));
+    if (body.relatedField) await this.#assertRelated(tenantId, tab, kind, objectData, body.relatedField);
     let columnId = body.columnId;
     if (columnId) { const c = await this.r.column(tenantId, columnId); if (!c || c.tabId !== tab.id) throw new ValidationError({ columnId: 'Choose a column of this tab' }); }
     else { const rowId = await this.r.createRow(tenantId, tab.id); columnId = await this.r.createColumn(tenantId, tab.id, rowId, 100); }
-    const id = await this.r.createBlock({ tenantId, tabId: tab.id, columnId, kind: body.kind, title: body.title ?? (objectData ? objectData.object.pluralLabel : kind.label), showTitle: body.showTitle ?? true, objectId: body.objectId ?? null });
+    const id = await this.r.createBlock({ tenantId, tabId: tab.id, columnId, kind: body.kind, title: body.title ?? (objectData ? objectData.object.pluralLabel : kind.label), showTitle: body.showTitle ?? true, objectId: body.objectId ?? null, collapsible: body.collapsible, collapsed: body.collapsed, relatedField: body.relatedField ?? null });
     const picks = objectData ? this.#autoSettings(body.kind, objectData.fields) : {};
     await this.r.saveSettings(body.kind, id, { ...defaultSettings(body.kind), ...picks, ...parsed.settings });
     if (kind.fields) await this.r.replaceFields(id, this.#autoFields(body.kind, objectData?.fields ?? []).map((f) => ({ fieldKey: f.key })));
@@ -239,7 +247,8 @@ export class AppService {
       const { fields } = await this.objectDefs.get(tenantId, objectId);
       for (const ref of conditionRefs(body.dataScope)) { const [src, key] = ref.split('.'); if (src === 'this' && !fields.some((f) => f.key === key)) throw new ValidationError({ dataScope: `Unknown field ${key}` }); }
     }
-    await this.r.updateBlock(tenantId, blockId, { title: body.title, showTitle: body.showTitle, heightPx: body.heightPx, objectId: body.objectId, dataScope: body.dataScope !== undefined ? body.dataScope : body.objectId !== undefined && body.objectId !== block.objectId ? null : undefined });
+    if (body.relatedField) { const tab = await this.#tab(tenantId, block.tabId); await this.#assertRelated(tenantId, tab, kind, objectId ? await this.objectDefs.get(tenantId, objectId) : null, body.relatedField); }
+    await this.r.updateBlock(tenantId, blockId, { title: body.title, showTitle: body.showTitle, heightPx: body.heightPx, objectId: body.objectId, collapsible: body.collapsible, collapsed: body.collapsed, relatedField: body.relatedField !== undefined ? body.relatedField : body.objectId !== undefined && body.objectId !== block.objectId ? null : undefined, dataScope: body.dataScope !== undefined ? body.dataScope : body.objectId !== undefined && body.objectId !== block.objectId ? null : undefined });
     if (body.objectId !== undefined && body.objectId !== block.objectId && kind.fields) { const od = await this.objectDefs.get(tenantId, objectId); await this.r.replaceFields(blockId, this.#autoFields(block.kind, od.fields).map((f) => ({ fieldKey: f.key }))); }
     await this.#changed(tenantId, userId, 'block-update', `Changed a ${kind.label.toLowerCase()} block`);
   }
@@ -412,6 +421,7 @@ export class AppService {
     if (action.openMode === 'none') throw new ValidationError({ openMode: 'Set the button to open a drawer, dialog or page first' });
     const block = await this.r.block(tenantId, action.blockId);
     const tab = await this.#tab(tenantId, block.tabId);
+    if (!block.objectId) block.objectId = (await this.r.route(tenantId, tab.routeId))?.recordObjectId ?? null; // a buttons block on a details page acts on the page's object
     const route = await this.r.createRoute({ tenantId, appId: tab.appId, type: 'popup', title: action.popupTitle || action.label, icon: action.icon || '', hidden: true });
     await this.#newPage(tenantId, route.id);
     const popupTab = (await this.r.tabs(route.id))[0];
@@ -424,6 +434,55 @@ export class AppService {
     await this.#changed(tenantId, userId, 'popup-create', `Created the popup of the ${action.label} button`);
     return { routeId: route.id };
   }
+  /** A block may only be limited to "records related to this record" on a details page, through a lookup of its object that points at the page's object. */
+  async #assertRelated(tenantId, tab, kind, objectData, fieldKey) {
+    if (!kind.scoped) throw new ValidationError({ relatedField: `A ${kind.label.toLowerCase()} can’t be limited to related records` });
+    const route = await this.r.route(tenantId, tab.routeId);
+    if (!route?.recordObjectId) throw new ValidationError({ relatedField: 'Only a details page has a record to relate to' });
+    if (!objectData) throw new ValidationError({ relatedField: 'Choose an object first' });
+    const target = (await this.objectDefs.get(tenantId, route.recordObjectId)).object;
+    const field = objectData.fields.find((f) => f.key === fieldKey && f.active);
+    if (!field || !['lookup', 'master_detail'].includes(field.type) || String(field.settings?.target ?? '').toLowerCase() !== target.key.toLowerCase()) throw new ValidationError({ relatedField: `Choose a lookup field that points at ${target.label}` });
+  }
+
+  /**
+   * Creates a details page for an object from the template: a top zone (header, counts of the related records, buttons), tabs (Details and one per related
+   * object, each a table scoped to the record) and a right-hand column (related list, activity). Everything it makes is an ordinary block the admin then edits.
+   */
+  async createRecordPage({ tenantId, userId, key, body }) {
+    const app = await this.#app(tenantId, key);
+    if (body.parentId) await this.#assertGroup(tenantId, app.id, body.parentId);
+    const target = await this.objectDefs.get(tenantId, body.objectId).catch(() => { throw new ValidationError({ objectId: 'Unknown object' }); });
+    if (target.object.archivedAt) throw new ConflictError('That object is archived');
+    // objects that point at this one through a lookup
+    const relations = [];
+    for (const item of (await this.objectDefs.listObjects(tenantId, { q: '', kind: 'all', archived: 'false', sort: 'label', order: 'asc', limit: 200, offset: 0 })).items) {
+      if (item.id === target.object.id) continue;
+      const other = await this.objectDefs.get(tenantId, item.id);
+      const via = other.fields.find((f) => f.active && ['lookup', 'master_detail'].includes(f.type) && String(f.settings?.target ?? '').toLowerCase() === target.object.key.toLowerCase());
+      if (via) relations.push({ object: other.object, fields: other.fields, via: via.key });
+    }
+    const route = await this.r.createRoute({ tenantId, appId: app.id, type: 'page', title: body.title, icon: body.icon, parentId: body.parentId ?? null, hidden: true, recordObjectId: target.object.id, showSide: true });
+    const mk = async (title, kind) => (await this.r.createTab({ tenantId, routeId: route.id, title, kind })).id;
+    const top = await mk('Top', 'top'); const main = await mk('Details', 'tab'); const side = await mk('Side', 'side');
+    const add = (tabId, spec) => this.addBlock({ tenantId, userId, tabId, body: spec });
+    const quiet = async (made) => { for (const aid of await this.r.actionsOf(made.id, 'block')) await this.r.deleteAction(tenantId, aid); return made; }; // the template puts the buttons in one row, not on every block
+    const objectId = target.object.id;
+    await quiet(await add(top, { kind: 'record_header', objectId, title: 'Record', showTitle: false }));
+    const first = relations[0];
+    if (first) {
+      const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
+      await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'tinted', cardLimit: 4, groupField: group?.key ?? null } }));
+    }
+    await add(top, { kind: 'buttons', title: 'Buttons', showTitle: false });
+    await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2 } }));
+    for (const rel of relations.slice(0, 4)) await this.r.createTab({ tenantId, routeId: route.id, title: rel.object.pluralLabel }).then((t) => add(t.id, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: false }));
+    if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: `Latest ${first.object.pluralLabel.toLowerCase()}`, collapsible: true, collapsed: true, settings: { columns: 1, pageSize: 4 } }));
+    await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity', collapsible: true }));
+    await this.#changed(tenantId, userId, 'record-page', `Created the details page ${body.title}`);
+    return route;
+  }
+
   /** The starting layout of a details page: header (cover, tile, status, key facts), then the field cards beside an activity feed. */
   async #detailsPage({ tenantId, userId, tabId, objectId }) {
     await this.addBlock({ tenantId, userId, tabId, body: { kind: 'record_header', objectId, title: 'Record', showTitle: false } });
@@ -435,7 +494,12 @@ export class AppService {
     await this.setRowWidths({ tenantId, userId, rowId: d.rowId, widths: [{ id: d.columnId, widthPct: 65 }, { id: f.columnId, widthPct: 35 }] });
   }
   async updateAction({ tenantId, userId, actionId, body }) {
-    if (!(await this.r.action(tenantId, actionId))) throw new NotFoundError('Button not found');
+    const current = await this.r.action(tenantId, actionId);
+    if (!current) throw new NotFoundError('Button not found');
+    if (body.popupRouteId) {
+      const target = await this.r.route(tenantId, body.popupRouteId); const tab = await this.#tab(tenantId, current.tabId);
+      if (!target || target.appId !== tab.appId || !['page', 'popup'].includes(target.type)) throw new ValidationError({ popupRouteId: 'Choose a page of this app' });
+    }
     const updated = await this.r.updateAction(tenantId, actionId, body);
     await this.#changed(tenantId, userId, 'action-update', 'Changed a button');
     return updated;
@@ -458,7 +522,7 @@ export class AppService {
     const block = layout.body.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === blockId);
     const objectFields = block.object ? (await this.objectDefs.get(tenantId, block.object.id)).fields.filter((f) => f.active) : [];
     const chosen = block.fields.filter((bf) => !bf.hidden).map((bf) => ({ ...objectFields.find((f) => f.key === bf.fieldKey), widthPx: bf.widthPx, fixed: bf.fixed, label: bf.label ?? objectFields.find((f) => f.key === bf.fieldKey)?.label })).filter((f) => f.key);
-    const b = { id: block.id, objectId: block.object?.id ?? block.id, settings: block.settings };
+    const b = { id: block.id, objectId: block.object?.id ?? block.id, settings: block.settings, salt: block.relatedField && query.recordId ? saltOf(query.recordId) : null };
     switch (block.kind) {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });

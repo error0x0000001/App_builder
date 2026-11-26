@@ -67,9 +67,11 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   const [adding, setAdding] = useState(null); const [editing, setEditing] = useState(null); const [menu, setMenu] = useState(false); const [appSheet, setAppSheet] = useState(false); const [tabPrompt, setTabPrompt] = useState(null);
   const rowIds = page.data?.layout.rows.map((r) => r.id) ?? [];
   const rowSort = useSortable({ ids: rowIds, onReorder: (ids) => run2(() => appsApi.orderRows(page.data.tabId, ids)), disabled: !studio });
+  const topSort = useSortable({ ids: page.data?.frame?.top.rows.map((r) => r.id) ?? [], onReorder: (ids) => run2(() => appsApi.orderRows(page.data.frame.topTabId, ids)), disabled: !studio });
+  const sideSort = useSortable({ ids: page.data?.frame?.side.rows.map((r) => r.id) ?? [], onReorder: (ids) => run2(() => appsApi.orderRows(page.data.frame.sideTabId, ids)), disabled: !studio });
   if (page.isPending || meta.isPending) return <div className="grid place-items-center py-24 text-muted"><Spinner className="size-6" /></div>;
   if (page.isError) return <Alert tone="error">{page.error.message}</Alert>;
-  const { route, tabs, tabId, layout } = page.data; const m = meta.data;
+  const { route, tabs, tabId, layout, frame } = page.data; const m = meta.data;
   const run = run2;
   const activeTab = tabs.find((t) => t.id === tabId);
   const visibleTabs = tabs.filter((t) => studio || !t.hidden);
@@ -99,19 +101,73 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   };
   const blockCount = layout.rows.reduce((n, r) => n + r.columns.reduce((k, c) => k + c.blocks.length, 0), 0);
 
+  const renderZone = (zoneTabId, zoneLayout, zoneSort, compact = false) => (
+    <div ref={zoneSort.containerRef} className={studio ? 'flex flex-col' : 'flex flex-col gap-4'}>
+      {zoneLayout.rows.length === 0 && !compact && (
+        <div className="grid place-items-center rounded-xl bg-surface-2 px-6 py-16 text-center">
+          <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>
+          <p className="mt-3 text-base font-semibold text-ink">This page is empty</p>
+          <p className="mt-1 max-w-sm text-sm text-muted">{canStudio ? 'Turn on Studio and add tables, charts, forms and more.' : 'Nothing has been added to this page yet.'}</p>
+          {canStudio && !studio && <Button className="mt-4" onClick={() => setStudioOn(true)}>Open Studio</Button>}
+        </div>
+      )}
+      {zoneLayout.rows.map((row, ri) => {
+        const widths = live?.rowId === row.id ? live.widths : null;
+        return (
+          <div key={row.id} className="contents">
+            {studio && <div data-row-gap={ri} className="h-4 shrink-0" />}
+            <div data-sort-id={row.id} data-row-wrap={row.id} className={cn('space-y-2', zoneSort.draggingId === row.id && 'opacity-40')}>
+              {studio && (
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <span {...zoneSort.handleProps(row.id)} role="button" tabIndex={-1} aria-label="Drag to move this row" title="Drag to move this row" className={gripClass}><Icon name="drag" className="size-4" /></span>
+                  <span>Row {ri + 1}</span>
+                  {row.columns.length < 4 && !frame && <Button size="sm" variant="ghost" onClick={() => run(() => appsApi.addColumn(zoneTabId, row.id)).catch(() => {})}><Icon name="plus" />Add column</Button>}
+                </div>
+              )}
+              <div className="grid grid-cols-1 items-start gap-4 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
+                {row.columns.map((col, ci) => (
+                  <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl bg-surface-2/50 p-2 pt-5' : 'space-y-4')}>
+                    {studio && !frame && (
+                      <div className="-mt-4 flex items-center gap-1 text-xs text-muted">
+                        <span>Column {widths?.[col.id] ?? col.widthPct}%</span>
+                        <RoundMenu icon="sliders" label="Column width" align="start">{WIDTHS.map((w) => <MenuChoice key={w} selected={col.widthPct === w} onSelect={() => run(() => appsApi.setColumnWidth(col.id, w))}>{w}%</MenuChoice>)}</RoundMenu>
+                        <Button size="icon" variant="ghost" aria-label="Remove column" className="size-7" onClick={() => run(() => appsApi.deleteColumn(col.id))}><Icon name="x" className="size-4" /></Button>
+                      </div>
+                    )}
+                    {col.blocks.map((block) => <BlockView key={block.id} block={block} onSettings={() => setEditing(block)} />)}
+                    {studio && <Button size="sm" variant="neutral" className="w-full" onClick={() => setAdding({ tabId: zoneTabId, columnId: col.id })}><Icon name="plus" />Add block</Button>}
+                    {studio && !frame && ci < row.columns.length - 1 && (
+                      <span role="separator" aria-orientation="vertical" aria-label="Drag to resize columns" tabIndex={0} title="Drag to resize"
+                        onPointerDown={startResize(row, ci)} onKeyDown={(e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (!d) return; e.preventDefault(); const a = Math.max(10, Math.min(col.widthPct + row.columns[ci + 1].widthPct - 10, col.widthPct + d)); run(() => appsApi.setRowWidths(row.id, row.columns.map((c, k) => ({ id: c.id, widthPct: k === ci ? a : k === ci + 1 ? col.widthPct + c.widthPct - a : c.widthPct })))).catch(() => {}); }}
+                        className="group/resize absolute -right-[11px] top-0 z-20 hidden h-full w-[6px] cursor-col-resize touch-none items-center justify-center rounded-full outline-none md:flex"><span className="h-10 w-1 rounded-full bg-line-strong transition-colors group-hover/resize:bg-accent group-focus-visible/resize:bg-accent" /></span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      {studio && zoneLayout.rows.length > 0 && <div data-row-gap={zoneLayout.rows.length} className="h-4 shrink-0" />}
+      {studio && <Button variant="ghost" className="w-full" onClick={() => setAdding({ tabId: zoneTabId })}><Icon name="plus" />Add block in a new row</Button>}
+    </div>
+  );
+
   return (
     <RecordContext.Provider value={{ recordId }}>
-    <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId }}>
+    <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null }}>
       {canStudio && !embedded && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
           {studio && <>
             <Button size="sm" variant="neutral" onClick={() => setMenu(true)}><Icon name="list" />Menu</Button>
             <Button size="sm" variant="neutral" onClick={() => setAppSheet(true)}><Icon name="settings" />App</Button>
           </>}
+          {studio && frame && <Switch label="Right column" checked={frame.showSide} onChange={(e) => run(() => appsApi.updateRoute(routeId, { showSide: e.target.checked })).catch(() => {})} />}
           <Switch label="Studio" checked={studioOn} onChange={(e) => setStudioOn(e.target.checked)} />
         </PageToolbar>
       )}
       {error && <ErrorBox error={error} />}
+      {frame && renderZone(frame.topTabId, frame.top, topSort, true)}
       {(visibleTabs.length > 1 || studio) && (
         <div className="flex items-center gap-2">
           <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
@@ -127,60 +183,15 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
           )}
         </div>
       )}
-      <div ref={rowSort.containerRef} className={studio ? 'flex flex-col' : 'flex flex-col gap-4'}>
-        {layout.rows.length === 0 && (
-          <div className="grid place-items-center rounded-xl bg-surface-2 px-6 py-16 text-center">
-            <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>
-            <p className="mt-3 text-base font-semibold text-ink">This page is empty</p>
-            <p className="mt-1 max-w-sm text-sm text-muted">{canStudio ? 'Turn on Studio and add tables, charts, forms and more.' : 'Nothing has been added to this page yet.'}</p>
-            {canStudio && !studio && <Button className="mt-4" onClick={() => setStudioOn(true)}>Open Studio</Button>}
-          </div>
-        )}
-        {layout.rows.map((row, ri) => {
-          const widths = live?.rowId === row.id ? live.widths : null;
-          return (
-            <div key={row.id} className="contents">
-              {studio && <div data-row-gap={ri} className="h-4 shrink-0" />}
-              <div data-sort-id={row.id} data-row-wrap={row.id} className={cn('space-y-2', rowSort.draggingId === row.id && 'opacity-40')}>
-                {studio && (
-                  <div className="flex items-center gap-2 text-xs text-muted">
-                    <span {...rowSort.handleProps(row.id)} role="button" tabIndex={-1} aria-label="Drag to move this row" title="Drag to move this row" className={gripClass}><Icon name="drag" className="size-4" /></span>
-                    <span>Row {ri + 1}</span>
-                    {row.columns.length < 4 && <Button size="sm" variant="ghost" onClick={() => run(() => appsApi.addColumn(tabId, row.id)).catch(() => {})}><Icon name="plus" />Add column</Button>}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 items-start gap-4 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
-                  {row.columns.map((col, ci) => (
-                    <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl bg-surface-2/50 p-2 pt-5' : 'space-y-4')}>
-                      {studio && (
-                        <div className="-mt-4 flex items-center gap-1 text-xs text-muted">
-                          <span>Column {widths?.[col.id] ?? col.widthPct}%</span>
-                          <RoundMenu icon="sliders" label="Column width" align="start">{WIDTHS.map((w) => <MenuChoice key={w} selected={col.widthPct === w} onSelect={() => run(() => appsApi.setColumnWidth(col.id, w))}>{w}%</MenuChoice>)}</RoundMenu>
-                          <Button size="icon" variant="ghost" aria-label="Remove column" className="size-7" onClick={() => run(() => appsApi.deleteColumn(col.id))}><Icon name="x" className="size-4" /></Button>
-                        </div>
-                      )}
-                      {col.blocks.map((block) => <BlockView key={block.id} block={block} onSettings={() => setEditing(block)} />)}
-                      {studio && <Button size="sm" variant="neutral" className="w-full" onClick={() => setAdding({ columnId: col.id })}><Icon name="plus" />Add block</Button>}
-                      {studio && ci < row.columns.length - 1 && (
-                        <span role="separator" aria-orientation="vertical" aria-label="Drag to resize columns" tabIndex={0} title="Drag to resize"
-                          onPointerDown={startResize(row, ci)} onKeyDown={(e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (!d) return; e.preventDefault(); const a = Math.max(10, Math.min(col.widthPct + row.columns[ci + 1].widthPct - 10, col.widthPct + d)); run(() => appsApi.setRowWidths(row.id, row.columns.map((c, k) => ({ id: c.id, widthPct: k === ci ? a : k === ci + 1 ? col.widthPct + c.widthPct - a : c.widthPct })))).catch(() => {}); }}
-                          className="group/resize absolute -right-[11px] top-0 z-20 hidden h-full w-[6px] cursor-col-resize touch-none items-center justify-center rounded-full outline-none md:flex"><span className="h-10 w-1 rounded-full bg-line-strong transition-colors group-hover/resize:bg-accent group-focus-visible/resize:bg-accent" /></span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {studio && layout.rows.length > 0 && <div data-row-gap={layout.rows.length} className="h-4 shrink-0" />}
-        {studio && <Button variant="ghost" className="w-full" onClick={() => setAdding({})}><Icon name="plus" />Add block in a new row</Button>}
+      <div className={frame?.showSide ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined}>
+        <div className="min-w-0">{renderZone(tabId, layout, rowSort)}</div>
+        {frame?.showSide && <aside className="min-w-0">{renderZone(frame.sideTabId, frame.side, sideSort, true)}</aside>}
       </div>
       {rowSort.indicator}
       {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
       {live && <div className="pointer-events-none fixed z-[300] rounded-lg bg-ink px-2 py-1 text-xs font-semibold text-surface" style={{ left: live.x + 14, top: live.y + 14 }}>{Object.values(live.widths).join('% / ')}%</div>}
 
-      {adding && <AddBlockDialog open onClose={() => setAdding(null)} tabId={tabId} columnId={adding.columnId} meta={m} />}
+      {adding && <AddBlockDialog open onClose={() => setAdding(null)} tabId={adding.tabId ?? tabId} columnId={adding.columnId} meta={m} />}
       {editing && <BlockSheet key={editing.id} block={layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === editing.id) ?? editing} meta={m} onClose={() => setEditing(null)} />}
       {menu && <MenuSheet appKey={appKey} routes={app.data?.routes ?? []} meta={m} onClose={() => setMenu(false)} />}
       {appSheet && app.data && <AppSheet app={app.data.app} meta={m} onClose={() => setAppSheet(false)} />}

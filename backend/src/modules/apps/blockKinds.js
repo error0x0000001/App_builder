@@ -52,6 +52,8 @@ export const BLOCK_KINDS = {
     actions: A(['edit', 'print', 'delete', 'custom']), defaults: { block: ['edit', 'print'], row: [] }, defaultFields: 7 },
   timeline: { label: 'Activity', icon: 'activity', description: 'Who did what to the record, newest first.', needsObject: true, fields: null, table: 'block_timeline_settings',
     settings: [s.int('maxItems', 'max_items', 'Most events shown', 8, 3, 30)], actions: A(['refresh']), defaults: { block: [], row: [] }, defaultFields: 0 },
+  buttons: { label: 'Buttons', icon: 'zap', description: 'A row of buttons only — put it anywhere, for example under the header of a record.', needsObject: false, fields: null, table: null, settings: [],
+    actions: A(['edit', 'print', 'delete', 'add_new', 'refresh', 'custom']), defaults: { block: ['edit', 'print'], row: [] }, defaultFields: 0 },
   list: { label: 'Card list', scoped: true, icon: 'grid', description: 'Records as cards.', needsObject: true, fields: 'fields', table: 'block_list_settings',
     settings: [s.field('titleField', 'title_field', 'Card title'), s.int('columns', 'columns', 'Cards per row', 3, 1, 4), s.int('pageSize', 'page_size', 'Cards per page', 12, 4, 100)],
     actions: A(['add_new', 'filter', 'refresh', 'export', 'custom'], ['view', 'edit', 'delete', 'custom']), defaults: { block: ['add_new', 'refresh'], row: ['view'] }, defaultFields: 4 },
