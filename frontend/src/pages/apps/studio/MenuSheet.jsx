@@ -15,7 +15,8 @@ import { useStudio } from '../useApps.js';
 const TYPE_ICON = { group: 'folder', page: 'file-search', link: 'link' };
 
 /** The app's menu: groups, pages and links, in order. Every change is saved straight away. */
-export function MenuSheet({ appKey, routes, meta, onClose }) {
+export function MenuSheet({ appKey, routes: all, meta, onClose }) {
+  const routes = all.filter((r) => r.type !== 'popup'); // popups belong to buttons, not to the menu
   const { run } = useStudio();
   const [adding, setAdding] = useState(null); const [renaming, setRenaming] = useState(null); const [error, setError] = useState(null);
   const [linkUrl, setLinkUrl] = useState('https://');

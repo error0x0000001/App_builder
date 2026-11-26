@@ -25,7 +25,7 @@ export default function KanbanBlock({ block, onSettings }) {
                 <div key={card.id} className={cn('space-y-1.5 rounded-lg bg-surface p-3 shadow-xs', data.data.clickToOpen && 'cursor-pointer transition-shadow hover:shadow-md')}>
                   <p className="truncate text-sm font-semibold text-ink">{card.title}</p>
                   {card.fields.map((f, i) => <p key={i} className="flex justify-between gap-2 text-xs"><span className="text-muted">{f.label}</span><span className="min-w-0 text-ink"><Cell type={f.type} value={f.value} /></span></p>)}
-                  <ActionBar actions={block.actions.row} className="flex flex-wrap gap-1" />
+                  <ActionBar recordId={card.id} actions={block.actions.row} className="flex flex-wrap gap-1" />
                 </div>
               ))}
             </div>

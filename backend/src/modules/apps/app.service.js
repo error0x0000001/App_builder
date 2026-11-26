@@ -132,7 +132,7 @@ export class AppService {
 
   async createTab({ tenantId, userId, routeId, body }) {
     const route = await this.#route(tenantId, routeId);
-    if (route.type !== 'page') throw new ValidationError({ routeId: 'Only pages have tabs' });
+    if (!['page', 'popup'].includes(route.type)) throw new ValidationError({ routeId: 'Only pages have tabs' });
     const tab = await this.r.createTab({ tenantId, routeId, ...body });
     await this.#changed(tenantId, userId, 'tab-create', `Added tab ${tab.title}`);
     return tab;
@@ -153,7 +153,7 @@ export class AppService {
   async pageBundle({ tenantId, routeId, tabId, auth, membership, workspaceId }) {
     const route = await this.#route(tenantId, routeId);
     await this.#assertVisible(tenantId, { id: route.appId }, auth, membership, workspaceId);
-    if (route.type !== 'page') throw new ValidationError({ routeId: 'This is not a page' });
+    if (!['page', 'popup'].includes(route.type)) throw new ValidationError({ routeId: 'This is not a page' });
     return this.#cached(tenantId, `page:${routeId}:${tabId ?? ''}`, async () => {
       const tabs = (await this.r.tabs(routeId));
       const tab = tabs.find((t) => t.id === tabId) ?? tabs.find((t) => !t.hidden) ?? tabs[0];
@@ -399,6 +399,29 @@ export class AppService {
     await this.#changed(tenantId, userId, 'action-add', `Added a ${a.label.toLowerCase()} button`);
     return created;
   }
+  /**
+   * Gives a button its popup page (once): a hidden route with a tab and sensible first content for what the button is —
+   * View → details of the clicked record, Edit → an edit form, Add new / Duplicate → a create form, anything else → text.
+   * The popup is an ordinary page: Studio edits it like any other and its blocks receive the clicked record.
+   */
+  async ensurePopup({ tenantId, userId, actionId }) {
+    const action = await this.r.action(tenantId, actionId);
+    if (!action) throw new NotFoundError('Button not found');
+    if (action.popupRouteId) return { routeId: action.popupRouteId };
+    if (action.openMode === 'none') throw new ValidationError({ openMode: 'Set the button to open a drawer, dialog or page first' });
+    const block = await this.r.block(tenantId, action.blockId);
+    const tab = await this.#tab(tenantId, block.tabId);
+    const route = await this.r.createRoute({ tenantId, appId: tab.appId, type: 'popup', title: action.popupTitle || action.label, icon: action.icon || '', hidden: true });
+    await this.#newPage(tenantId, route.id);
+    const popupTab = (await this.r.tabs(route.id))[0];
+    await this.r.setActionPopup(tenantId, actionId, route.id);
+    const bind = block.objectId ? { objectId: block.objectId } : null;
+    const plan = { view: bind && { kind: 'details', title: 'Details', settings: { columns: 2 } }, edit: bind && { kind: 'form', title: 'Edit', settings: { mode: 'edit', columns: 2 } }, add_new: bind && { kind: 'form', title: 'New record', settings: { mode: 'create', columns: 2 } }, duplicate: bind && { kind: 'form', title: 'Duplicate', settings: { mode: 'create', columns: 2 } } }[action.kind];
+    const first = plan ? { ...plan, ...bind } : { kind: 'markdown', title: action.label, settings: { content: `## ${action.label}\n\nAdd blocks to this popup in Studio.` } };
+    await this.addBlock({ tenantId, userId, tabId: popupTab.id, body: first });
+    await this.#changed(tenantId, userId, 'popup-create', `Created the popup of the ${action.label} button`);
+    return { routeId: route.id };
+  }
   async updateAction({ tenantId, userId, actionId, body }) {
     if (!(await this.r.action(tenantId, actionId))) throw new NotFoundError('Button not found');
     const updated = await this.r.updateAction(tenantId, actionId, body);
@@ -423,11 +446,11 @@ export class AppService {
     const block = layout.body.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === blockId);
     const objectFields = block.object ? (await this.objectDefs.get(tenantId, block.object.id)).fields.filter((f) => f.active) : [];
     const chosen = block.fields.filter((bf) => !bf.hidden).map((bf) => ({ ...objectFields.find((f) => f.key === bf.fieldKey), widthPx: bf.widthPx, fixed: bf.fixed, label: bf.label ?? objectFields.find((f) => f.key === bf.fieldKey)?.label })).filter((f) => f.key);
-    const b = { id: block.id, settings: block.settings };
+    const b = { id: block.id, objectId: block.object?.id ?? block.id, settings: block.settings };
     switch (block.kind) {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });
-      case 'details': return sampleRecordFields({ block: b, fields: chosen });
+      case 'details': return sampleRecordFields({ block: b, fields: chosen, recordId: query.recordId });
       case 'chart': return sampleChart({ block: b, objectFields });
       case 'stats': return sampleStats({ block: b, objectFields });
       case 'kanban': return sampleKanban({ block: b, objectFields, fields: chosen });

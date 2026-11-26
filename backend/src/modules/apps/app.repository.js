@@ -53,7 +53,7 @@ export class AppRepository {
   routes(appId) { return this.#rows(sql`select id, parent_id, type, title, icon, link_url, sort_order, hidden, show_header, enable_tabs from app_routes where app_id = ${appId} order by sort_order, id`).then((r) => r.map(camel)); }
   async route(tenantId, id) { const r = await this.#one(sql`select r.*, a.key as app_key from app_routes r join apps a on a.id = r.app_id where r.tenant_id = ${tenantId} and r.id = ${id}`); return r && camel(r); }
   async createRoute(v) {
-    const r = await this.#one(sql`insert into app_routes (id, tenant_id, app_id, parent_id, type, title, icon, link_url, sort_order) values (${uuidv7()}, ${v.tenantId}, ${v.appId}, ${v.parentId ?? null}, ${v.type}, ${v.title}, ${v.icon ?? ''}, ${v.linkUrl ?? null},
+    const r = await this.#one(sql`insert into app_routes (id, tenant_id, app_id, parent_id, type, title, icon, link_url, hidden, sort_order) values (${uuidv7()}, ${v.tenantId}, ${v.appId}, ${v.parentId ?? null}, ${v.type}, ${v.title}, ${v.icon ?? ''}, ${v.linkUrl ?? null}, ${Boolean(v.hidden)},
       (select coalesce(max(sort_order), 0) + ${GAP} from app_routes where app_id = ${v.appId} and parent_id is not distinct from ${v.parentId ?? null})) returning *`);
     return camel(r);
   }
@@ -86,7 +86,7 @@ export class AppRepository {
       this.#rows(sql`select id, row_id, width_pct, sort_order from ui_columns where tab_id = ${tabId} order by sort_order, id`),
       this.#rows(sql`select id, column_id, kind, title, show_title, object_id, height_px, data_scope, sort_order from ui_blocks where tab_id = ${tabId} order by sort_order, id`),
       this.#rows(sql`select f.block_id, f.field_key, f.sort_order, f.label, f.width_px, f.span, f.fixed, f.read_only, f.required, f.hidden, f.description, f.default_value from block_fields f join ui_blocks b on b.id = f.block_id where b.tab_id = ${tabId} order by f.sort_order, f.field_key`),
-      this.#rows(sql`select a.id, a.block_id, a.scope, a.kind, a.label, a.icon, a.style, a.open_mode, a.popup_title, a.hidden, a.sort_order from block_actions a join ui_blocks b on b.id = a.block_id where b.tab_id = ${tabId} order by a.sort_order, a.id`),
+      this.#rows(sql`select a.id, a.block_id, a.scope, a.kind, a.label, a.icon, a.style, a.open_mode, a.popup_title, a.popup_route_id, a.hidden, a.sort_order from block_actions a join ui_blocks b on b.id = a.block_id where b.tab_id = ${tabId} order by a.sort_order, a.id`),
     ]);
     const byKind = {};
     for (const b of blocks) (byKind[b.kind] ??= []).push(b.id);
@@ -125,7 +125,7 @@ export class AppRepository {
   }
   async moveBlock(tenantId, id, columnId, sortOrder) { await this.db.execute(sql`update ui_blocks set column_id = ${columnId}, sort_order = ${sortOrder}, updated_at = now() where tenant_id = ${tenantId} and id = ${id}`); }
   async setBlockOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update ui_blocks set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
-  async deleteBlock(tenantId, id) { await this.db.execute(sql`delete from ui_blocks where tenant_id = ${tenantId} and id = ${id}`); }
+  async deleteBlock(tenantId, id) { await this.db.execute(sql`delete from app_routes where tenant_id = ${tenantId} and type = 'popup' and id in (select popup_route_id from block_actions where block_id = ${id} and popup_route_id is not null)`); await this.db.execute(sql`delete from ui_blocks where tenant_id = ${tenantId} and id = ${id}`); }
 
   /** Writes a block's settings into its kind's table (insert or replace). Only columns of that kind are ever touched. */
   async saveSettings(kind, blockId, values) {
@@ -152,7 +152,11 @@ export class AppRepository {
       popup_title = coalesce(${v.popupTitle ?? null}, popup_title), hidden = coalesce(${v.hidden ?? null}, hidden) where tenant_id = ${tenantId} and id = ${id} returning *`);
     return r && camel(r);
   }
-  async deleteAction(tenantId, id) { await this.db.execute(sql`delete from block_actions where tenant_id = ${tenantId} and id = ${id}`); }
+  async deleteAction(tenantId, id) {
+    await this.db.execute(sql`delete from app_routes where tenant_id = ${tenantId} and type = 'popup' and id = (select popup_route_id from block_actions where id = ${id})`);
+    await this.db.execute(sql`delete from block_actions where tenant_id = ${tenantId} and id = ${id}`);
+  }
+  async setActionPopup(tenantId, id, routeId) { await this.db.execute(sql`update block_actions set popup_route_id = ${routeId} where tenant_id = ${tenantId} and id = ${id}`); }
   async setActionOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update block_actions set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
   async actionsOf(blockId, scope) { return this.#rows(sql`select id from block_actions where block_id = ${blockId} and scope = ${scope} order by sort_order, id`).then((r) => r.map((x) => x.id)); }
 }

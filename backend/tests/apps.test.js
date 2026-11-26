@@ -161,6 +161,35 @@ describe('blocks, layout and buttons', () => {
     assert.equal(ev.fields.weight.required, true); assert.equal(ev.fields.weight.value, '10'); assert.equal(ev.fields.shipDate.visible, false); assert.equal(ev.fields.priority.readOnly, true);
   });
 
+  it('popup pages: a button gets its own page once; the details popup shows the clicked record; deleting the button removes the popup', async () => {
+    const c = await boss(); await newApp(c); const object = await shipment(c);
+    const { tabId } = await home(c);
+    const t = (await block(c, tabId, { kind: 'table', objectId: object.id })).body.id;
+    const routeId = (await c.get(`${A}/logistics`)).body.routes[0].id;
+    const layout = async () => (await c.get(`${A}/pages/${routeId}`)).body.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).find((b) => b.id === t);
+    const view = (await layout()).actions.row.find((a) => a.kind === 'view');
+    assert.equal(view.popupRouteId, null);
+    const first = (await c.post(`${A}/actions/${view.id}/popup`, {})).body;
+    const again = (await c.post(`${A}/actions/${view.id}/popup`, {})).body;
+    assert.equal(first.routeId, again.routeId, 'created once');
+    const popup = (await c.get(`${A}/pages/${first.routeId}`)).body;
+    const d = popup.layout.rows[0].columns[0].blocks[0];
+    assert.equal(d.kind, 'details'); assert.equal(d.object.key, 'Shipment');
+    assert.ok((await layout()).actions.row.find((a) => a.id === view.id).popupRouteId === first.routeId);
+    assert.ok((await c.get(`${A}/logistics`)).body.routes.find((r) => r.id === first.routeId).hidden, 'hidden from the menu');
+    // the row you click and the record the popup shows agree
+    const row = (await c.get(`${A}/blocks/${t}/data?pageSize=5`)).body.rows[2];
+    const rec = (await c.get(`${A}/blocks/${d.id}/data?recordId=${row.id}`)).body;
+    assert.equal(rec.recordId, row.id);
+    for (const f of rec.fields.filter((x) => x.key in row.cells)) assert.deepEqual(f.value, row.cells[f.key], `${f.key} matches the table row`);
+    assert.ok(rec.fields.filter((x) => x.key in row.cells).length >= 3);
+    assert.equal((await c.post(`${A}/actions/${(await layout()).actions.block.find((a) => a.kind === 'refresh').id}/popup`, {})).status, 400, 'a button that opens nothing has no popup');
+    assert.equal((await c.delete(`${A}/actions/${view.id}`)).status, 204);
+    assert.equal((await c.get(`${A}/pages/${first.routeId}`)).status, 404, 'the popup goes with its button');
+    const m = await member(c);
+    assert.equal((await m.post(`${A}/actions/${(await layout()).actions.row.find((a) => a.kind === 'edit').id}/popup`, {})).status, 403, 'only admins build popups');
+  });
+
   it('changes a block’s settings, title and fields; only real fields of its object are accepted', async () => {
     const c = await boss(); await newApp(c); const object = await shipment(c);
     const { tabId } = await home(c);

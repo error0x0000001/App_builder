@@ -291,6 +291,7 @@ export const appsApi = {
   addAction: (blockId, body) => post(`/apps/blocks/${blockId}/actions`, body),
   updateAction: (id, body) => patch(`/apps/actions/${id}`, body),
   deleteAction: (id) => del(`/apps/actions/${id}`),
+  ensurePopup: (id) => post(`/apps/actions/${id}/popup`, {}),
   orderActions: (blockId, scope, ids) => put(`/apps/blocks/${blockId}/actions-order`, { scope, ids }),
   data: (blockId, params) => get(`/apps/blocks/${blockId}/data${qs(params)}`),
 };

@@ -24,7 +24,7 @@ export default function ListBlock({ block, onSettings }) {
             <Card key={card.id} className="space-y-2 p-4">
               <p className="truncate text-sm font-semibold text-ink">{String(card.title ?? '')}</p>
               <dl className="space-y-1 text-sm">{card.fields.map((f) => <div key={f.key} className="flex items-center justify-between gap-3"><dt className="text-muted">{f.label}</dt><dd className="min-w-0 text-right text-ink"><Cell type={f.type} value={f.value} /></dd></div>)}</dl>
-              <ActionBar actions={block.actions.row} className="flex flex-wrap gap-1 pt-1" />
+              <ActionBar recordId={card.id} actions={block.actions.row} className="flex flex-wrap gap-1 pt-1" />
             </Card>
           ))}
         </div>

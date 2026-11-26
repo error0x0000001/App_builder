@@ -19,7 +19,7 @@ import { AppSheet } from './studio/AppSheet.jsx';
 import { BlockSheet } from './studio/BlockSheet.jsx';
 import { MenuSheet } from './studio/MenuSheet.jsx';
 import { ErrorBox } from '../setup/objects/shared.jsx';
-import { StudioContext, useAppMeta, useApp, usePage, useStudioAction } from './useApps.js';
+import { RecordContext, StudioContext, useAppMeta, useApp, usePage, useStudioAction } from './useApps.js';
 
 const WIDTHS = [25, 33, 50, 67, 75, 100];
 const snap = (n) => Math.round(n / 5) * 5;
@@ -50,9 +50,11 @@ function BlockView({ block, onSettings }) {
 }
 
 /** A page: tabs, then rows of columns of blocks. Everything it draws came from one cached server response. In Studio mode it also shows the controls to change it. */
-export default function PageView({ appKey, routeId, canStudio }) {
+export default function PageView({ appKey, routeId, canStudio, recordId = null, embedded = false }) {
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') ?? undefined;
+  const [localTab, setLocalTab] = useState(undefined); // a popup keeps its own tab; it must not touch the address of the page underneath
+  const tab = (embedded ? localTab : params.get('tab')) ?? undefined;
+  const setTab = (id) => (embedded ? setLocalTab(id) : setParams((p) => { const n = new URLSearchParams(p); n.set('tab', id); return n; }));
   const page = usePage(routeId, tab);
   const app = useApp(appKey);
   const meta = useAppMeta();
@@ -98,8 +100,9 @@ export default function PageView({ appKey, routeId, canStudio }) {
   const blockCount = layout.rows.reduce((n, r) => n + r.columns.reduce((k, c) => k + c.blocks.length, 0), 0);
 
   return (
+    <RecordContext.Provider value={{ recordId }}>
     <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId }}>
-      {canStudio && (
+      {canStudio && !embedded && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
           {studio && <>
             <Button size="sm" variant="neutral" onClick={() => setMenu(true)}><Icon name="list" />Menu</Button>
@@ -111,7 +114,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
       {error && <ErrorBox error={error} />}
       {(visibleTabs.length > 1 || studio) && (
         <div className="flex items-center gap-2">
-          <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={(id) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', id); return n; })} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
+          <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
           {studio && (
             <>
               <Button size="icon" variant="ghost" aria-label="Add a tab" onClick={() => setTabPrompt({ mode: 'add' })}><Icon name="plus" className="size-4" /></Button>
@@ -184,5 +187,6 @@ export default function PageView({ appKey, routeId, canStudio }) {
       {tabPrompt && <PromptDialog open title={tabPrompt.mode === 'add' ? 'New tab' : 'Rename tab'} initial={tabPrompt.tab?.title ?? ''} confirmLabel={tabPrompt.mode === 'add' ? 'Add tab' : 'Save'} onClose={() => setTabPrompt(null)}
         onSubmit={(title) => run(() => (tabPrompt.mode === 'add' ? appsApi.createTab(routeId, { title }) : appsApi.updateTab(tabPrompt.tab.id, { title })))} />}
     </StudioContext.Provider>
+    </RecordContext.Provider>
   );
 }

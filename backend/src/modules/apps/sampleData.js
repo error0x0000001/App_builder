@@ -49,11 +49,13 @@ export function sampleValue(field, i, r) {
 const comparable = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? '') : v);
 const searchable = (v) => String(comparable(v) ?? '').toLowerCase();
 
+/** Sample records are keyed by object and row number, and every field draws from its own stream — so the table row you click and the details popup it opens agree. */
+const recordIdOf = (block, i) => `${String(block.objectId ?? block.id).slice(0, 8)}-${i + 1}`;
+const cellOf = (block, f, i) => sampleValue(f, i, rng(hash(block.objectId ?? block.id) + i * 7919 + hash(f.key)));
 export function sampleTable({ block, fields, query }) {
   const cols = fields.length ? fields : [];
   const total = 137;
-  const seed = hash(block.id);
-  let rows = Array.from({ length: total }, (_, i) => { const r = rng(seed + i * 7919); return { id: `${block.id.slice(0, 8)}-${i + 1}`, cells: Object.fromEntries(cols.map((f) => [f.key, sampleValue(f, i, r)])) }; });
+  let rows = Array.from({ length: total }, (_, i) => ({ id: recordIdOf(block, i), cells: Object.fromEntries(cols.map((f) => [f.key, cellOf(block, f, i)])) }));
   if (query.q) rows = rows.filter((row) => Object.values(row.cells).some((v) => searchable(v).includes(query.q.toLowerCase())));
   const sortKey = query.sort ?? block.settings?.defaultSortField; const dir = (query.dir ?? block.settings?.defaultSortDir ?? 'asc') === 'desc' ? -1 : 1;
   if (sortKey && cols.some((f) => f.key === sortKey)) rows.sort((a, b) => { const x = comparable(a.cells[sortKey]); const y = comparable(b.cells[sortKey]); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true })) * dir; });
@@ -126,9 +128,9 @@ export function sampleCalendar({ block, objectFields, now = new Date() }) {
   return { month, today: now.toISOString().slice(0, 10), view: s.defaultView ?? 'month', weekStart: s.weekStart ?? 'monday', showWeekends: s.showWeekends ?? true, events: events.map((e, i) => ({ ...e, color: s.colorField ? palette[i % palette.length] : 'brand' })), sample: true };
 }
 
-export function sampleRecordFields({ block, fields }) {
-  const r = rng(hash(block.id));
-  return { fields: fields.map((f, i) => ({ key: f.key, label: f.label, type: f.type, value: sampleValue(f, i, r) })), sample: true };
+export function sampleRecordFields({ block, fields, recordId }) {
+  const n = Number(String(recordId ?? '').split('-').pop()); const i = Number.isInteger(n) && n > 0 ? n - 1 : 0;
+  return { recordId: recordId ?? recordIdOf(block, 0), fields: fields.map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i) })), sample: true };
 }
 
 export function sampleCards({ block, fields, objectFields, query }) {
