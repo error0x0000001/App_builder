@@ -6,7 +6,7 @@ import { Button } from '../../../components/ui/Button.jsx';
 import { Icon } from '../../../components/ui/Icon.jsx';
 import { Input } from '../../../components/ui/Input.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
-import { Sheet } from '../../../components/ui/Sheet.jsx';
+import { Modal } from './Modal.jsx';
 import { Switch } from '../../../components/ui/Switch.jsx';
 import { SwitchGroup } from '../../../components/ui/SwitchGroup.jsx';
 import { Tabs } from '../../../components/ui/Tabs.jsx';
@@ -50,7 +50,7 @@ export function BlockSheet({ block, meta, onClose }) {
   };
   const tabs = [{ id: 'general', label: 'General' }, ...(kind.settings.length ? [{ id: 'settings', label: 'Settings' }] : []), ...(kind.fields ? [{ id: 'fields', label: kind.fields === 'columns' ? 'Columns' : 'Fields' }] : []), { id: 'buttons', label: `Buttons (${block.actions.block.length + block.actions.row.length})` }];
   return (
-    <Sheet open onClose={onClose} width="w-[34rem]" icon={kind.icon} title={`${kind.label} settings`} description={block.object ? `${block.object.label} · ${kind.description}` : kind.description}
+    <Modal onClose={onClose} icon={kind.icon} title={`${kind.label} settings`} description={block.object ? `${block.object.label} · ${kind.description}` : kind.description}
       footer={<div className="flex justify-end gap-2"><Button variant="neutral" onClick={onClose}>Cancel</Button><Button loading={busy} onClick={saveMain}>Save changes</Button></div>}>
       <div className="space-y-5">
         <ErrorBox error={error} />
@@ -69,7 +69,7 @@ export function BlockSheet({ block, meta, onClose }) {
             <SwitchGroup label={kind.fields === 'columns' ? 'Show these columns' : 'Show these fields'} value={shown} options={fields.map((f) => ({ value: f.key, label: f.label, description: f.key }))} onChange={(next) => setShown((cur) => [...cur.filter((k) => next.includes(k)), ...next.filter((k) => !cur.includes(k))])} />
             {shown.length > 1 && (
               <div ref={fieldSort.containerRef} className="space-y-1.5"><p className="text-sm font-medium text-ink">Order — drag to rearrange</p>
-                {shown.map((k, i) => <div key={k} data-sort-id={k} data-drag-label={fields.find((f) => f.key === k)?.label ?? k} className={`flex items-center gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-sm ${fieldSort.draggingId === k ? 'opacity-40' : ''}`}><span {...fieldSort.handleProps(k)} role="button" tabIndex={-1} aria-label={`Drag ${k}`} className={gripClass}><Icon name="drag" className="size-4" /></span><span className="min-w-0 flex-1 truncate">{fields.find((f) => f.key === k)?.label ?? k}</span><Button size="icon" variant="ghost" aria-label={`Move ${k} up`} disabled={i === 0} onClick={() => setShown(move(shown, i, -1))}><Icon name="chevron-up" className="size-4" /></Button><Button size="icon" variant="ghost" aria-label={`Move ${k} down`} disabled={i === shown.length - 1} onClick={() => setShown(move(shown, i, 1))}><Icon name="chevron-down" className="size-4" /></Button></div>)}
+                {shown.map((k, i) => <div key={k} data-sort-id={k} data-drag-label={fields.find((f) => f.key === k)?.label ?? k} className={`flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1.5 text-sm ${fieldSort.draggingId === k ? 'opacity-40' : ''}`}><span {...fieldSort.handleProps(k)} role="button" tabIndex={-1} aria-label={`Drag ${k}`} className={gripClass}><Icon name="drag" className="size-4" /></span><span className="min-w-0 flex-1 truncate">{fields.find((f) => f.key === k)?.label ?? k}</span><Button size="icon" variant="ghost" aria-label={`Move ${k} up`} disabled={i === 0} onClick={() => setShown(move(shown, i, -1))}><Icon name="chevron-up" className="size-4" /></Button><Button size="icon" variant="ghost" aria-label={`Move ${k} down`} disabled={i === shown.length - 1} onClick={() => setShown(move(shown, i, 1))}><Icon name="chevron-down" className="size-4" /></Button></div>)}
                 {fieldSort.indicator}
               </div>
             )}
@@ -77,7 +77,7 @@ export function BlockSheet({ block, meta, onClose }) {
         )}
         {tab === 'buttons' && <ButtonsEditor block={block} kind={kind} meta={meta} send={send} />}
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 
@@ -92,7 +92,7 @@ function ActionScope({ block, kind, meta, send, scope }) {
       {list.length === 0 && <p className="text-sm text-muted">No buttons.</p>}
       <div ref={sort.containerRef} className="space-y-2">
         {list.map((a, i) => (
-          <div key={a.id} data-sort-id={a.id} data-drag-label={a.label} className={`space-y-2 rounded-lg border border-line bg-surface p-3 ${sort.draggingId === a.id ? 'opacity-40' : ''}`}>
+          <div key={a.id} data-sort-id={a.id} data-drag-label={a.label} className={`space-y-2 rounded-lg bg-surface-2 p-3 ${sort.draggingId === a.id ? 'opacity-40' : ''}`}>
             <div className="flex items-center gap-2">
               <span {...sort.handleProps(a.id)} role="button" tabIndex={-1} aria-label={`Drag ${a.label}`} className={gripClass}><Icon name="drag" className="size-4" /></span>
               <Icon name={a.icon || 'zap'} className="size-4 text-muted" /><span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{a.label}</span><Badge>{a.kind}</Badge>

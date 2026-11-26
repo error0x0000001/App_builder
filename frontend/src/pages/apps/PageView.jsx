@@ -14,7 +14,7 @@ import { Tabs } from '../../components/ui/Tabs.jsx';
 import { useLocalStorageState } from '../../hooks/useLocalStorageState.js';
 import { PageToolbar } from '../../layouts/PageToolbar.jsx';
 import { BLOCKS } from './blocks/registry.js';
-import { AddBlockSheet } from './studio/AddBlockSheet.jsx';
+import { AddBlockDialog } from './studio/AddBlockSheet.jsx';
 import { AppSheet } from './studio/AppSheet.jsx';
 import { BlockSheet } from './studio/BlockSheet.jsx';
 import { MenuSheet } from './studio/MenuSheet.jsx';
@@ -126,7 +126,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
       )}
       <div ref={rowSort.containerRef} className={studio ? 'flex flex-col' : 'space-y-4'}>
         {layout.rows.length === 0 && (
-          <div className="grid place-items-center rounded-xl border border-dashed border-line-strong px-6 py-16 text-center">
+          <div className="grid place-items-center rounded-xl bg-surface-2 px-6 py-16 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>
             <p className="mt-3 text-base font-semibold text-ink">This page is empty</p>
             <p className="mt-1 max-w-sm text-sm text-muted">{canStudio ? 'Turn on Studio and add tables, charts, forms and more.' : 'Nothing has been added to this page yet.'}</p>
@@ -148,7 +148,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
                 )}
                 <div className="grid grid-cols-1 items-start gap-4 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
                   {row.columns.map((col, ci) => (
-                    <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl border border-dashed border-line p-2 pt-5' : 'space-y-4')}>
+                    <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl bg-surface-2/50 p-2 pt-5' : 'space-y-4')}>
                       {studio && (
                         <div className="-mt-4 flex items-center gap-1 text-xs text-muted">
                           <span>Column {widths?.[col.id] ?? col.widthPct}%</span>
@@ -157,7 +157,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
                         </div>
                       )}
                       {col.blocks.map((block) => <BlockView key={block.id} block={block} onSettings={() => setEditing(block)} />)}
-                      {studio && <Button size="sm" variant="neutral" className="w-full border-dashed" onClick={() => setAdding({ columnId: col.id })}><Icon name="plus" />Add block</Button>}
+                      {studio && <Button size="sm" variant="neutral" className="w-full" onClick={() => setAdding({ columnId: col.id })}><Icon name="plus" />Add block</Button>}
                       {studio && ci < row.columns.length - 1 && (
                         <span role="separator" aria-orientation="vertical" aria-label="Drag to resize columns" tabIndex={0} title="Drag to resize"
                           onPointerDown={startResize(row, ci)} onKeyDown={(e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (!d) return; e.preventDefault(); const a = Math.max(10, Math.min(col.widthPct + row.columns[ci + 1].widthPct - 10, col.widthPct + d)); run(() => appsApi.setRowWidths(row.id, row.columns.map((c, k) => ({ id: c.id, widthPct: k === ci ? a : k === ci + 1 ? col.widthPct + c.widthPct - a : c.widthPct })))).catch(() => {}); }}
@@ -171,13 +171,13 @@ export default function PageView({ appKey, routeId, canStudio }) {
           );
         })}
         {studio && layout.rows.length > 0 && <div data-row-gap={layout.rows.length} className="h-4 shrink-0" />}
-        {studio && <Button variant="neutral" className="w-full border-dashed" onClick={() => setAdding({})}><Icon name="plus" />Add block in a new row</Button>}
+        {studio && <Button variant="ghost" className="w-full" onClick={() => setAdding({})}><Icon name="plus" />Add block in a new row</Button>}
       </div>
       {rowSort.indicator}
       {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
       {live && <div className="pointer-events-none fixed z-[300] rounded-lg bg-ink px-2 py-1 text-xs font-semibold text-surface" style={{ left: live.x + 14, top: live.y + 14 }}>{Object.values(live.widths).join('% / ')}%</div>}
 
-      {adding && <AddBlockSheet open onClose={() => setAdding(null)} tabId={tabId} columnId={adding.columnId} meta={m} />}
+      {adding && <AddBlockDialog open onClose={() => setAdding(null)} tabId={tabId} columnId={adding.columnId} meta={m} />}
       {editing && <BlockSheet key={editing.id} block={layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === editing.id) ?? editing} meta={m} onClose={() => setEditing(null)} />}
       {menu && <MenuSheet appKey={appKey} routes={app.data?.routes ?? []} meta={m} onClose={() => setMenu(false)} />}
       {appSheet && app.data && <AppSheet app={app.data.app} meta={m} onClose={() => setAppSheet(false)} />}
