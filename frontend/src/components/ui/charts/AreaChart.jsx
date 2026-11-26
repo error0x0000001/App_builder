@@ -8,7 +8,7 @@ const PAD = { top: 12, right: 22, bottom: 28, left: 36 };
  * Untitled UI "Line chart": smooth lines with a soft gradient fill, light grid, axis labels and a hover guide with a tooltip.
  * `series`: [{ key, label, color, values }] (same length as `labels`). `format(label)` shortens an x label.
  */
-export function AreaChart({ series, labels, height = 240, format = (l) => l, every = 2 }) {
+export function AreaChart({ series, labels, height = 240, format = (l) => l, every = 2, smooth = true, fill = true }) {
   const [ref, width] = useWidth();
   const uid = useId();
   const [hover, setHover] = useState(null);
@@ -33,11 +33,11 @@ export function AreaChart({ series, labels, height = 240, format = (l) => l, eve
         {labels.map((l, i) => (i % every === (labels.length - 1) % every) && <text key={l} x={x(i)} y={height - 8} textAnchor="middle" className="fill-muted text-[11px]">{format(l)}</text>)}
         {series.map((s, si) => {
           const pts = s.values.map((v, i) => [x(i), y(v)]);
-          const line = smoothPath(pts);
+          const line = smooth ? smoothPath(pts) : pts.map(([px, py], k) => `${k ? 'L' : 'M'} ${px},${py}`).join(' ');
           return (
             <g key={s.key}>
               <defs><linearGradient id={`${uid}${si}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={s.color} stopOpacity={si === 0 ? 0.2 : 0.1} /><stop offset="100%" stopColor={s.color} stopOpacity="0" /></linearGradient></defs>
-              <path d={`${line} L ${x(labels.length - 1)},${y(0)} L ${x(0)},${y(0)} Z`} fill={`url(#${uid}${si})`} />
+              {fill && <path d={`${line} L ${x(labels.length - 1)},${y(0)} L ${x(0)},${y(0)} Z`} fill={`url(#${uid}${si})`} />}
               <path d={line} fill="none" stroke={s.color} strokeWidth="2" strokeLinecap="round" />
               {hover != null && <circle cx={x(hover)} cy={y(s.values[hover])} r="4" fill="var(--surface)" stroke={s.color} strokeWidth="2" />}
             </g>

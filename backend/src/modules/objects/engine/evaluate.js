@@ -11,7 +11,7 @@ const blank = (v) => v === null || v === undefined || v === '' || (Array.isArray
  * Order: defaults/autofill → computed fields (formulas) → state (visible / required / read-only / options) → validation.
  * The browser only renders what this returns.
  */
-export function evaluateObject({ fields, recordRules = [], values = {}, ctx }) {
+export function evaluateObject({ fields, recordRules = [], values = {}, ctx, overrides = {} }) {
   const live = fields.filter((f) => f.active !== false);
   const working = { ...values };
   const here = { ...ctx, this: working };
@@ -35,6 +35,8 @@ export function evaluateObject({ fields, recordRules = [], values = {}, ctx }) {
     if (blank(current) && state0.default !== undefined) { current = state0.default; working[field.key] = current; filled[field.key] = { from: 'rule' }; }
     if (blank(current) && field.defaultValue !== undefined && field.defaultValue !== null && (ctx.context?.mode ?? 'edit') === 'create') { current = field.defaultValue; working[field.key] = current; filled[field.key] = { from: 'default' }; }
     if (blank(current) && (ctx.context?.mode ?? 'edit') === 'create' && field.type === 'picklist') { const d = (field.settings?.values ?? []).find((v) => v.isDefault && v.active !== false); if (d) { current = d.value; working[field.key] = current; filled[field.key] = { from: 'default' }; } }
+    const ov0 = overrides[field.key];
+    if (blank(current) && ov0?.defaultValue != null && ov0.defaultValue !== '' && (ctx.context?.mode ?? 'edit') === 'create') { current = ov0.defaultValue; working[field.key] = current; filled[field.key] = { from: 'block' }; }
     const a = computeAutofill(field, here, current);
     if (a) { working[field.key] = a.value; auto[field.key] = a; filled[field.key] = { from: 'autofill' }; }
   }
@@ -43,6 +45,10 @@ export function evaluateObject({ fields, recordRules = [], values = {}, ctx }) {
   const result = {};
   for (const field of live) {
     const state = computeFieldState(field, here);
+    const ov = overrides[field.key]; // what the page's block adds on top of the field's own rules
+    if (ov?.required) state.required = true;
+    if (ov?.readOnly) state.readOnly = true;
+    if (ov?.hidden) state.visible = false;
     if (auto[field.key]?.lockWhenFilled) state.readOnly = true;
     if (auto[field.key] && auto[field.key].editable === false) state.readOnly = true;
     const value = !state.visible && state.clearWhenHidden ? null : working[field.key];

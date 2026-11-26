@@ -147,7 +147,7 @@ export class ObjectService {
       for (const f of fields.filter((x) => x.type === 'auto_number' && x.active)) previews[f.key] = (await this.sequences.peek({ tenantId, workspaceId: person.workspaceId, field: { ...f, objectId } })).value;
       ctx.sequencePreviews = previews;
     }
-    return evaluateObject({ fields, recordRules: object.recordRules, values: body.values, ctx });
+    return evaluateObject({ fields, recordRules: object.recordRules, values: body.values, overrides: body.overrides ?? {}, ctx });
   }
 
   /** Where an auto-number counter stands, and what its format looks like. */

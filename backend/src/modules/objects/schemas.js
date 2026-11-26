@@ -49,6 +49,7 @@ export const fieldListQuery = z.object({
 export const optionsQuery = z.object({ q: z.string().trim().max(80).default(''), limit: z.coerce.number().int().min(1).max(50).default(20) }).strict();
 
 export const evaluateBodySchema = z.object({
+  overrides: z.record(z.object({ required: z.boolean().optional(), readOnly: z.boolean().optional(), hidden: z.boolean().optional(), defaultValue: z.string().max(200).nullable().optional() }).strict()).optional(),
   values: z.record(z.any()).default({}),
   original: z.record(z.any()).optional(),
   lines: z.array(z.record(z.any())).max(1000).optional(),

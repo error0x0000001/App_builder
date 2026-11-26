@@ -84,8 +84,8 @@ export class AppRepository {
     const [rows, columns, blocks, fields, actions] = await Promise.all([
       this.#rows(sql`select id, sort_order from ui_rows where tab_id = ${tabId} order by sort_order, id`),
       this.#rows(sql`select id, row_id, width_pct, sort_order from ui_columns where tab_id = ${tabId} order by sort_order, id`),
-      this.#rows(sql`select id, column_id, kind, title, show_title, object_id, height_px, sort_order from ui_blocks where tab_id = ${tabId} order by sort_order, id`),
-      this.#rows(sql`select f.block_id, f.field_key, f.sort_order, f.label, f.width_px, f.span, f.fixed, f.read_only from block_fields f join ui_blocks b on b.id = f.block_id where b.tab_id = ${tabId} order by f.sort_order, f.field_key`),
+      this.#rows(sql`select id, column_id, kind, title, show_title, object_id, height_px, data_scope, sort_order from ui_blocks where tab_id = ${tabId} order by sort_order, id`),
+      this.#rows(sql`select f.block_id, f.field_key, f.sort_order, f.label, f.width_px, f.span, f.fixed, f.read_only, f.required, f.hidden, f.description, f.default_value from block_fields f join ui_blocks b on b.id = f.block_id where b.tab_id = ${tabId} order by f.sort_order, f.field_key`),
       this.#rows(sql`select a.id, a.block_id, a.scope, a.kind, a.label, a.icon, a.style, a.open_mode, a.popup_title, a.hidden, a.sort_order from block_actions a join ui_blocks b on b.id = a.block_id where b.tab_id = ${tabId} order by a.sort_order, a.id`),
     ]);
     const byKind = {};
@@ -121,7 +121,7 @@ export class AppRepository {
   }
   async updateBlock(tenantId, id, v) {
     await this.db.execute(sql`update ui_blocks set title = coalesce(${v.title ?? null}, title), show_title = coalesce(${v.showTitle ?? null}, show_title),
-      object_id = case when ${v.objectId !== undefined} then ${v.objectId ?? null}::uuid else object_id end, height_px = case when ${v.heightPx !== undefined} then ${v.heightPx ?? null}::int else height_px end, updated_at = now() where tenant_id = ${tenantId} and id = ${id}`);
+      object_id = case when ${v.objectId !== undefined} then ${v.objectId ?? null}::uuid else object_id end, height_px = case when ${v.heightPx !== undefined} then ${v.heightPx ?? null}::int else height_px end, data_scope = case when ${v.dataScope !== undefined} then ${v.dataScope == null ? null : JSON.stringify(v.dataScope)}::jsonb else data_scope end, updated_at = now() where tenant_id = ${tenantId} and id = ${id}`);
   }
   async moveBlock(tenantId, id, columnId, sortOrder) { await this.db.execute(sql`update ui_blocks set column_id = ${columnId}, sort_order = ${sortOrder}, updated_at = now() where tenant_id = ${tenantId} and id = ${id}`); }
   async setBlockOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update ui_blocks set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
@@ -138,7 +138,7 @@ export class AppRepository {
   }
   async replaceFields(blockId, items) {
     await this.db.execute(sql`delete from block_fields where block_id = ${blockId}`);
-    for (const [i, f] of items.entries()) await this.db.execute(sql`insert into block_fields (block_id, field_key, sort_order, label, width_px, span, fixed, read_only) values (${blockId}, ${f.fieldKey}, ${(i + 1) * 10}, ${f.label ?? null}, ${f.widthPx ?? null}, ${f.span ?? null}, ${Boolean(f.fixed)}, ${Boolean(f.readOnly)})`);
+    for (const [i, f] of items.entries()) await this.db.execute(sql`insert into block_fields (block_id, field_key, sort_order, label, width_px, span, fixed, read_only, required, hidden, description, default_value) values (${blockId}, ${f.fieldKey}, ${(i + 1) * 10}, ${f.label ?? null}, ${f.widthPx ?? null}, ${f.span ?? null}, ${Boolean(f.fixed)}, ${Boolean(f.readOnly)}, ${Boolean(f.required)}, ${Boolean(f.hidden)}, ${f.description ?? null}, ${f.defaultValue ?? null})`);
   }
 
   async action(tenantId, id) { const r = await this.#one(sql`select a.*, b.tab_id from block_actions a join ui_blocks b on b.id = a.block_id where a.tenant_id = ${tenantId} and a.id = ${id}`); return r && camel(r); }

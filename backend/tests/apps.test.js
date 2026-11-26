@@ -121,6 +121,46 @@ describe('blocks, layout and buttons', () => {
     assert.equal(t.settings.pageSize, 20); assert.equal(t.settings.density, 'normal');
   });
 
+  it('NocoBase options: data scope, every chart type, stat cards, kanban / calendar / iframe settings, per-field form options', async () => {
+    const c = await boss(); await newApp(c); const object = await shipment(c);
+    const { tabId } = await home(c);
+    const routeId = (await c.get(`${A}/logistics`)).body.routes[0].id;
+    const t = (await block(c, tabId, { kind: 'table', objectId: object.id })).body.id;
+    const scope = { op: 'and', conditions: [{ ref: 'this.priority', operator: 'eq', value: 'urgent' }] };
+    assert.equal((await c.patch(`${A}/blocks/${t}`, { dataScope: scope })).status, 204);
+    assert.equal((await c.patch(`${A}/blocks/${t}`, { dataScope: { ref: 'this.ghost', operator: 'eq', value: 1 } })).status, 400, 'only fields of the object');
+    const md = (await block(c, tabId, { kind: 'markdown' })).body.id;
+    assert.equal((await c.patch(`${A}/blocks/${md}`, { dataScope: scope })).status, 400, 'text blocks have no data scope');
+    for (const chartType of ['bar', 'hbar', 'line', 'area', 'pie', 'donut', 'radar', 'funnel', 'treemap', 'gauge', 'progress', 'kpi', 'spark']) {
+      const id = (await block(c, tabId, { kind: 'chart', objectId: object.id, settings: { chartType, seriesField: chartType === 'bar' ? 'priority' : undefined, sortBy: 'value', goal: 80 } })).body.id;
+      const d = (await c.get(`${A}/blocks/${id}/data`)).body;
+      assert.equal(d.type, chartType); assert.ok(d.series.length > 0);
+      if (chartType === 'bar') assert.ok(d.groups.length >= 2, 'a series field splits the bars');
+      if (chartType === 'funnel') assert.ok(d.series.every((x, i, a) => i === 0 || a[i - 1].value >= x.value), 'funnels descend');
+    }
+    assert.equal((await block(c, tabId, { kind: 'chart', objectId: object.id, settings: { chartType: 'wheel' } })).status, 400);
+    const st = (await block(c, tabId, { kind: 'stats', objectId: object.id, settings: { cardLimit: 2, style: 'icon' } })).body.id;
+    const sd = (await c.get(`${A}/blocks/${st}/data`)).body;
+    assert.equal(sd.cards.length, 2); assert.ok(sd.cards[0].spark.length);
+    const kb = (await block(c, tabId, { kind: 'kanban', objectId: object.id, settings: { style: 'filled', perColumn: 1, quickCreate: false, columnWidth: 320 } })).body.id;
+    const kd = (await c.get(`${A}/blocks/${kb}/data`)).body;
+    assert.equal(kd.style, 'filled'); assert.equal(kd.quickCreate, false); assert.ok(kd.columns.every((col) => col.cards.length <= 1));
+    const cal = (await block(c, tabId, { kind: 'calendar', objectId: object.id, settings: { defaultView: 'day', weekStart: 'sunday', showWeekends: false, colorField: 'priority' } })).body.id;
+    const cd = (await c.get(`${A}/blocks/${cal}/data`)).body;
+    assert.equal(cd.view, 'day'); assert.equal(cd.weekStart, 'sunday'); assert.equal(cd.showWeekends, false);
+    assert.equal((await block(c, tabId, { kind: 'iframe', settings: { mode: 'html', html: '<h1>Hi</h1>' } })).status, 201);
+    const form = (await block(c, tabId, { kind: 'form', objectId: object.id })).body.id;
+    assert.equal((await c.put(`${A}/blocks/${form}/fields`, { fields: [{ fieldKey: 'title', description: 'Shown to the driver' }, { fieldKey: 'weight', required: true, defaultValue: '10' }, { fieldKey: 'shipDate', hidden: true }, { fieldKey: 'priority', readOnly: true }] })).status, 204);
+    const page = (await c.get(`${A}/pages/${routeId}`)).body.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks));
+    assert.deepEqual(page.find((b) => b.id === t).dataScope, scope);
+    const f = page.find((b) => b.id === form).fields;
+    assert.equal(f.find((x) => x.fieldKey === 'weight').required, true); assert.equal(f.find((x) => x.fieldKey === 'shipDate').hidden, true);
+    assert.equal((await c.get(`${A}/blocks/${form}/data`)).body.fields.some((x) => x.key === 'shipDate'), false, 'hidden fields are not sent');
+    // the object form applies the block's per-field options on the server
+    const ev = (await c.post(`/objects/${object.id}/evaluate`, { values: {}, context: { mode: 'create' }, overrides: { weight: { required: true, defaultValue: '10' }, shipDate: { hidden: true }, priority: { readOnly: true } } })).body;
+    assert.equal(ev.fields.weight.required, true); assert.equal(ev.fields.weight.value, '10'); assert.equal(ev.fields.shipDate.visible, false); assert.equal(ev.fields.priority.readOnly, true);
+  });
+
   it('changes a block’s settings, title and fields; only real fields of its object are accepted', async () => {
     const c = await boss(); await newApp(c); const object = await shipment(c);
     const { tabId } = await home(c);

@@ -63,7 +63,7 @@ export function BlockSheet({ block, meta, onClose }) {
             {kind.needsObject && <Select label="Object" options={(objects.data?.items ?? []).map((o) => ({ value: o.id, label: o.label }))} value={general.objectId ?? ''} onChange={(v) => setGeneral((g) => ({ ...g, objectId: v }))} hint="Changing the object resets the fields." />}
           </div>
         )}
-        {tab === 'settings' && <div className="space-y-5">{kind.settings.map((d) => <Setting key={d.key} d={d} fields={fields} value={settings[d.key]} onChange={(v) => setSettings((s) => ({ ...s, [d.key]: v }))} />)}</div>}
+        {tab === 'settings' && <div className="space-y-5">{kind.settings.filter((d) => !(block.kind === 'iframe' && ((d.key === 'url' && settings.mode === 'html') || (d.key === 'html' && (settings.mode ?? 'url') === 'url')))).map((d) => <Setting key={d.key} d={d} fields={fields} value={settings[d.key]} onChange={(v) => setSettings((s) => ({ ...s, [d.key]: v }))} />)}</div>}
         {tab === 'fields' && (
           <div className="space-y-4">
             <SwitchGroup label={kind.fields === 'columns' ? 'Show these columns' : 'Show these fields'} value={shown} options={fields.map((f) => ({ value: f.key, label: f.label, description: f.key }))} onChange={(next) => setShown((cur) => [...cur.filter((k) => next.includes(k)), ...next.filter((k) => !cur.includes(k))])} />

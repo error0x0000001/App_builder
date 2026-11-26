@@ -8,6 +8,7 @@ export const BLOCKS = {
   form: lazy(() => import('./FormBlock.jsx')),
   filter: lazy(() => import('./FormBlock.jsx')),
   chart: lazy(() => import('./ChartBlock.jsx')),
+  stats: lazy(() => import('./StatsBlock.jsx')),
   kanban: lazy(() => import('./KanbanBlock.jsx')),
   calendar: lazy(() => import('./CalendarBlock.jsx')),
   markdown: lazy(() => import('./MarkdownBlock.jsx')),

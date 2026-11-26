@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
-import { sampleCalendar, sampleCards, sampleChart, sampleKanban, sampleRecordFields, sampleTable } from './sampleData.js';
+import { conditionRefs } from '../objects/engine/conditions.js';
+import { sampleCalendar, sampleCards, sampleChart, sampleKanban, sampleStats, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
 const TTL = { ttlMs: 300_000 };
@@ -167,7 +168,7 @@ export class AppService {
     await Promise.all(objectIds.map(async (id) => { try { const { object } = await this.objectDefs.get(tenantId, id); objects.set(id, { id: object.id, key: object.key, label: object.label, pluralLabel: object.pluralLabel, icon: object.icon, color: object.color }); } catch { /* deleted */ } }));
     const fieldsOf = (id) => l.fields.filter((f) => f.blockId === id).map(({ blockId, ...f }) => f);
     const actionsOf = (id, scope) => l.actions.filter((a) => a.blockId === id && a.scope === scope).map(({ blockId, scope: _s, ...a }) => a);
-    const block = (b) => ({ id: b.id, kind: b.kind, title: b.title, showTitle: b.showTitle, heightPx: b.heightPx, object: objects.get(b.objectId) ?? null, settings: { ...defaultSettings(b.kind), ...(l.settings[b.id] ?? {}) }, fields: fieldsOf(b.id), actions: { block: actionsOf(b.id, 'block'), row: actionsOf(b.id, 'row') } });
+    const block = (b) => ({ id: b.id, kind: b.kind, title: b.title, showTitle: b.showTitle, heightPx: b.heightPx, dataScope: b.dataScope ?? null, object: objects.get(b.objectId) ?? null, settings: { ...defaultSettings(b.kind), ...(l.settings[b.id] ?? {}) }, fields: fieldsOf(b.id), actions: { block: actionsOf(b.id, 'block'), row: actionsOf(b.id, 'row') } });
     return { rows: l.rows.map((row) => ({ id: row.id, columns: l.columns.filter((c) => c.rowId === row.id).map((c) => ({ id: c.id, widthPct: c.widthPct, blocks: l.blocks.filter((b) => b.columnId === c.id).map(block) })) })) };
   }
 
@@ -208,6 +209,7 @@ export class AppService {
     const first = (...types) => fields.find((f) => f.active && types.includes(f.type))?.key ?? null;
     if (kind === 'kanban') return { groupField: first('picklist', 'status_path'), titleField: first('text') };
     if (kind === 'calendar') { const dates = fields.filter((f) => f.active && ['date', 'date_time'].includes(f.type)); return { titleField: first('text'), startField: dates[0]?.key ?? null, endField: dates[1]?.key ?? null }; }
+    if (kind === 'stats') return { groupField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'chart') return { dimensionField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'list') return { titleField: first('text') };
     return {};
@@ -230,7 +232,13 @@ export class AppService {
       await this.#assertFieldKeys(tenantId, objectId, block.kind, parsed.settings);
       await this.r.saveSettings(block.kind, blockId, parsed.settings);
     }
-    await this.r.updateBlock(tenantId, blockId, { title: body.title, showTitle: body.showTitle, heightPx: body.heightPx, objectId: body.objectId });
+    if (body.dataScope) {
+      if (!kind.scoped) throw new ValidationError({ dataScope: `A ${kind.label.toLowerCase()} has no data scope` });
+      if (!objectId) throw new ValidationError({ dataScope: 'Choose an object first' });
+      const { fields } = await this.objectDefs.get(tenantId, objectId);
+      for (const ref of conditionRefs(body.dataScope)) { const [src, key] = ref.split('.'); if (src === 'this' && !fields.some((f) => f.key === key)) throw new ValidationError({ dataScope: `Unknown field ${key}` }); }
+    }
+    await this.r.updateBlock(tenantId, blockId, { title: body.title, showTitle: body.showTitle, heightPx: body.heightPx, objectId: body.objectId, dataScope: body.dataScope !== undefined ? body.dataScope : body.objectId !== undefined && body.objectId !== block.objectId ? null : undefined });
     if (body.objectId !== undefined && body.objectId !== block.objectId && kind.fields) { const od = await this.objectDefs.get(tenantId, objectId); await this.r.replaceFields(blockId, this.#autoFields(block.kind, od.fields).map((f) => ({ fieldKey: f.key }))); }
     await this.#changed(tenantId, userId, 'block-update', `Changed a ${kind.label.toLowerCase()} block`);
   }
@@ -414,13 +422,14 @@ export class AppService {
     const layout = await this.#cached(tenantId, `layout:${raw.tabId}`, () => this.#layout(tenantId, raw.tabId));
     const block = layout.body.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === blockId);
     const objectFields = block.object ? (await this.objectDefs.get(tenantId, block.object.id)).fields.filter((f) => f.active) : [];
-    const chosen = block.fields.map((bf) => ({ ...objectFields.find((f) => f.key === bf.fieldKey), widthPx: bf.widthPx, fixed: bf.fixed, label: bf.label ?? objectFields.find((f) => f.key === bf.fieldKey)?.label })).filter((f) => f.key);
+    const chosen = block.fields.filter((bf) => !bf.hidden).map((bf) => ({ ...objectFields.find((f) => f.key === bf.fieldKey), widthPx: bf.widthPx, fixed: bf.fixed, label: bf.label ?? objectFields.find((f) => f.key === bf.fieldKey)?.label })).filter((f) => f.key);
     const b = { id: block.id, settings: block.settings };
     switch (block.kind) {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });
       case 'details': return sampleRecordFields({ block: b, fields: chosen });
       case 'chart': return sampleChart({ block: b, objectFields });
+      case 'stats': return sampleStats({ block: b, objectFields });
       case 'kanban': return sampleKanban({ block: b, objectFields, fields: chosen });
       case 'calendar': return sampleCalendar({ block: b, objectFields });
       case 'form': case 'filter': return { fields: chosen.map((f) => ({ key: f.key, label: f.label })), sample: false };

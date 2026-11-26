@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boundedCondition } from '../objects/engine/conditions.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KIND_IDS } from './blockKinds.js';
 
 const COLOURS = ['gray', 'brand', 'blue', 'green', 'amber', 'red', 'purple', 'pink', 'teal', 'indigo'];
@@ -18,8 +19,8 @@ export const tabBodySchema = z.object({ title, icon: icon.default('') }).strict(
 export const tabPatchSchema = z.object({ title, icon, hidden: z.boolean() }).partial().strict();
 
 export const blockBodySchema = z.object({ kind: z.enum(BLOCK_KIND_IDS), objectId: uuid.nullable().optional(), title: z.string().trim().max(120).optional(), showTitle: z.boolean().optional(), columnId: uuid.optional(), settings: z.record(z.any()).optional() }).strict();
-export const blockPatchSchema = z.object({ title: z.string().trim().max(120), showTitle: z.boolean(), heightPx: z.number().int().min(80).max(2000).nullable(), objectId: uuid.nullable(), settings: z.record(z.any()) }).partial().strict();
-export const blockFieldsSchema = z.object({ fields: z.array(z.object({ fieldKey: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,40}$/), label: z.string().trim().max(80).nullable().optional(), widthPx: z.number().int().min(40).max(800).nullable().optional(), span: z.number().int().min(1).max(4).nullable().optional(), fixed: z.boolean().optional(), readOnly: z.boolean().optional() }).strict()).max(60) }).strict();
+export const blockPatchSchema = z.object({ title: z.string().trim().max(120), showTitle: z.boolean(), heightPx: z.number().int().min(80).max(2000).nullable(), objectId: uuid.nullable(), dataScope: boundedCondition.nullable(), settings: z.record(z.any()) }).partial().strict();
+export const blockFieldsSchema = z.object({ fields: z.array(z.object({ fieldKey: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,40}$/), label: z.string().trim().max(80).nullable().optional(), widthPx: z.number().int().min(40).max(800).nullable().optional(), span: z.number().int().min(1).max(4).nullable().optional(), fixed: z.boolean().optional(), readOnly: z.boolean().optional(), required: z.boolean().optional(), hidden: z.boolean().optional(), description: z.string().trim().max(200).nullable().optional(), defaultValue: z.string().max(200).nullable().optional() }).strict()).max(60) }).strict();
 export const moveSchema = z.object({ direction: z.enum(['up', 'down', 'left', 'right']) }).strict();
 export const columnWidthSchema = z.object({ widthPct: z.number().int().min(5).max(100) }).strict();
 export const placeSchema = z.object({ target: z.union([z.object({ columnId: uuid, index: z.number().int().min(0).max(200) }).strict(), z.object({ columnId: uuid, side: z.enum(['left', 'right']) }).strict(), z.object({ rowIndex: z.number().int().min(0).max(200) }).strict()]) }).strict();

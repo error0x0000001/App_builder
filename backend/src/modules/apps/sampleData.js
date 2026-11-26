@@ -61,18 +61,50 @@ export function sampleTable({ block, fields, query }) {
   return { columns: cols.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize, sample: true };
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function labelsFor(s, dim) {
+  let labels;
+  if (dim?.type === 'picklist') labels = (dim.settings?.values ?? []).map((v) => v.label);
+  else if (dim?.type === 'status_path') labels = (dim.settings?.stages ?? []).map((v) => v.label);
+  else if ((dim && ['date', 'date_time'].includes(dim.type)) || (s.timeGrain && s.timeGrain !== 'none')) { const n = Math.min(s.rowLimit ?? 12, s.timeGrain === 'day' ? 14 : 12); labels = Array.from({ length: n }, (_, i) => (s.timeGrain === 'year' ? String(2026 - n + 1 + i) : s.timeGrain === 'day' ? day(i - n + 1) : `${MONTHS[i % 12]}${s.timeGrain === 'week' ? ` W${i + 1}` : ''}`)); }
+  else labels = ['Group A', 'Group B', 'Group C', 'Group D', 'Group E'];
+  return labels;
+}
+
 export function sampleChart({ block, objectFields }) {
   const s = block.settings ?? {}; const r = rng(hash(block.id));
   const dim = objectFields.find((f) => f.key === s.dimensionField);
-  let labels;
-  if (dim?.type === 'picklist') labels = (dim.settings?.values ?? []).map((v) => v.label);
-  else if (dim && ['date', 'date_time'].includes(dim.type) || s.timeGrain !== 'none') { const n = Math.min(s.rowLimit ?? 12, s.timeGrain === 'day' ? 14 : 12); labels = Array.from({ length: n }, (_, i) => (s.timeGrain === 'year' ? String(2026 - n + 1 + i) : s.timeGrain === 'day' ? day(i - n + 1) : `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i % 12]}${s.timeGrain === 'week' ? ` W${i + 1}` : ''}`)); }
-  else labels = ['Group A', 'Group B', 'Group C', 'Group D', 'Group E'];
-  labels = labels.slice(0, s.rowLimit ?? 12);
-  const scale = s.measureFn === 'count' ? 60 : 5000;
-  const series = labels.map((label) => ({ label, value: Math.round(r() * scale + scale * 0.2) }));
+  const type = s.chartType ?? 'bar';
+  let labels = labelsFor(s, dim).slice(0, s.rowLimit ?? 12);
+  const scale = s.measureFn === 'count' || !s.measureFn ? 60 : 5000;
+  let series = labels.map((label) => ({ label, value: Math.round(r() * scale + scale * 0.2) }));
+  // Funnels are always descending; otherwise sort as asked.
+  if (type === 'funnel') series.sort((x, y) => y.value - x.value);
+  else if (s.sortBy === 'value') series.sort((x, y) => (s.sortDir === 'asc' ? x.value - y.value : y.value - x.value));
+  else if (s.sortBy === 'label') series.sort((x, y) => (s.sortDir === 'asc' ? 1 : -1) * x.label.localeCompare(y.label));
+  labels = series.map((x) => x.label);
+  // A second dimension splits every bar / point into series (stacked or grouped on the screen).
+  const split = objectFields.find((f) => f.key === s.seriesField);
+  let groups = null;
+  if (split && ['bar', 'hbar', 'line', 'area'].includes(type)) {
+    const names = (split.type === 'picklist' ? (split.settings?.values ?? []).map((v) => v.label) : split.type === 'status_path' ? (split.settings?.stages ?? []).map((v) => v.label) : ['Series A', 'Series B', 'Series C']).slice(0, 5);
+    groups = names.map((name) => ({ label: name, values: labels.map(() => Math.round(r() * scale * 0.5 + scale * 0.05)) }));
+    series = labels.map((label, i) => ({ label, value: groups.reduce((n, g) => n + g.values[i], 0) }));
+  }
   const total = series.reduce((n, x) => n + x.value, 0);
-  return { type: s.chartType ?? 'bar', series, total, kpi: { value: total, delta: Math.round((r() - 0.3) * 20) }, measure: { fn: s.measureFn ?? 'count', field: s.measureField ?? null }, dimension: s.dimensionField ?? null, sample: true };
+  const goal = s.goal ?? 100;
+  const dimensions = ['radar', 'funnel', 'treemap'].includes(type) ? series.slice(0, 8) : series;
+  return { type, series: dimensions, groups, total, goal, spark: Array.from({ length: 14 }, () => Math.round(r() * scale + scale * 0.3)), kpi: { value: total, delta: Math.round((r() - 0.3) * 20) }, measure: { fn: s.measureFn ?? 'count', field: s.measureField ?? null }, dimension: s.dimensionField ?? null, sample: true };
+}
+
+/** One card per group of a choice field (or one total card): value, trend and a sparkline. */
+export function sampleStats({ block, objectFields }) {
+  const s = block.settings ?? {}; const r = rng(hash(block.id));
+  const group = objectFields.find((f) => f.key === s.groupField);
+  const names = group ? (group.type === 'status_path' ? group.settings?.stages : group.settings?.values ?? []).map((v) => v.label) : [];
+  const scale = !s.measureFn || s.measureFn === 'count' ? 80 : 6000;
+  const cards = (names.length ? names : ['Total']).slice(0, s.cardLimit ?? 4).map((label) => ({ label, value: Math.round(r() * scale + scale * 0.2), delta: Math.round((r() - 0.3) * 24), spark: Array.from({ length: 10 }, () => Math.round(r() * 50 + 10)) }));
+  return { cards, measure: { fn: s.measureFn ?? 'count', field: s.measureField ?? null }, sample: true };
 }
 
 export function sampleKanban({ block, objectFields, fields }) {
@@ -81,7 +113,7 @@ export function sampleKanban({ block, objectFields, fields }) {
   const lanes = values.length ? values : [{ value: 'todo', label: 'To do' }, { value: 'doing', label: 'In progress' }, { value: 'done', label: 'Done' }];
   const titleField = objectFields.find((f) => f.key === s.titleField) ?? objectFields.find((f) => f.type === 'text') ?? objectFields[0];
   const r = rng(hash(block.id));
-  return { columns: lanes.map((lane, li) => ({ value: lane.value, label: lane.label ?? lane.value, color: lane.color ?? null, cards: Array.from({ length: 2 + ((li + 1) % 3) }, (_, i) => ({ id: `${lane.value}-${i}`, title: titleField ? String(comparable(sampleValue(titleField, li * 5 + i, r))) : `Card ${i + 1}`, fields: fields.slice(0, 3).filter((f) => f.key !== titleField?.key).map((f) => ({ label: f.label, type: f.type, value: sampleValue(f, i, r) })) })) })), sample: true };
+  return { style: s.style ?? 'classic', quickCreate: s.quickCreate ?? true, clickToOpen: s.clickToOpen ?? true, columnWidth: s.columnWidth ?? 280, columns: lanes.map((lane, li) => ({ value: lane.value, label: lane.label ?? lane.value, color: lane.color ?? null, cards: Array.from({ length: Math.min(s.perColumn ?? 10, 2 + ((li + 1) % 3)) }, (_, i) => ({ id: `${lane.value}-${i}`, title: titleField ? String(comparable(sampleValue(titleField, li * 5 + i, r))) : `Card ${i + 1}`, fields: fields.slice(0, 3).filter((f) => f.key !== titleField?.key).map((f) => ({ label: f.label, type: f.type, value: sampleValue(f, i, r) })) })) })), sample: true };
 }
 
 export function sampleCalendar({ block, objectFields, now = new Date() }) {
@@ -90,7 +122,8 @@ export function sampleCalendar({ block, objectFields, now = new Date() }) {
   const month = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}`;
   const daysIn = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
   const events = Array.from({ length: 9 }, (_, i) => { const d = 1 + Math.floor(r() * daysIn); const len = Math.floor(r() * 3); return { id: `e${i}`, title: title ? String(comparable(sampleValue(title, i, r))) : `Event ${i + 1}`, start: `${month}-${pad(d)}`, end: `${month}-${pad(Math.min(daysIn, d + len))}` }; });
-  return { month, view: s.defaultView ?? 'month', events, sample: true };
+  const palette = ['brand', 'blue', 'green', 'amber', 'pink', 'purple', 'teal'];
+  return { month, today: now.toISOString().slice(0, 10), view: s.defaultView ?? 'month', weekStart: s.weekStart ?? 'monday', showWeekends: s.showWeekends ?? true, events: events.map((e, i) => ({ ...e, color: s.colorField ? palette[i % palette.length] : 'brand' })), sample: true };
 }
 
 export function sampleRecordFields({ block, fields }) {

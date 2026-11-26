@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../../components/ui/DropdownMenu.jsx';
+import { DataScopeModal } from '../studio/DataScopeModal.jsx';
 import { FieldsPopover, ButtonsPopover } from '../studio/BlockPopovers.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Icon } from '../../../components/ui/Icon.jsx';
@@ -30,6 +31,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, bare = false,
               <DropdownMenuTrigger>{(props) => <Button ref={gear} size="icon" variant="ghost" aria-label={`Settings: ${block.title || kind}`} className="size-7" {...props}><Icon name="settings" className="size-4" /></Button>}</DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem icon="settings" onSelect={onSettings}>Edit block…</DropdownMenuItem>
+                {k?.scoped && <DropdownMenuItem icon="filter" onSelect={() => setPanel('scope')}>Data scope{block.dataScope ? ' • set' : '…'}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 {[['up', 'chevron-up', 'Move up'], ['down', 'chevron-down', 'Move down'], ['left', 'chevron-left', 'Move left'], ['right', 'chevron-right', 'Move right']].map(([d, icon, label]) => (
                   <DropdownMenuItem key={d} icon={icon} onSelect={() => run(() => appsApi.moveBlock(block.id, d)).catch(() => {})}>{label}</DropdownMenuItem>
@@ -41,6 +43,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, bare = false,
           </span>
         </div>
       )}
+      {panel === 'scope' && <DataScopeModal block={block} onClose={() => setPanel(null)} />}
       {panel === 'fields' && <FieldsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {(block.showTitle && block.title) || (!footerActions && block.actions.block.length > 0) || toolbar ? (
