@@ -138,3 +138,37 @@ export function sampleCards({ block, fields, objectFields, query }) {
   const table = sampleTable({ block: { ...block, settings: { pageSize: s.pageSize ?? 12 } }, fields: [...new Map([title, ...fields].filter(Boolean).map((f) => [f.key, f])).values()], query });
   return { cards: table.rows.map((row) => ({ id: row.id, title: title ? comparable(row.cells[title.key]) : row.id, fields: fields.filter((f) => f.key !== title?.key).map((f) => ({ key: f.key, label: f.label, type: f.type, value: row.cells[f.key] })) })), total: table.total, page: table.page, pageSize: table.pageSize, sample: true };
 }
+
+const recordNumber = (recordId) => { const n = Number(String(recordId ?? '').split('-').pop()); return Number.isInteger(n) && n > 0 ? n - 1 : 0; };
+
+/** The header of one record: title, subtitle, status and a few key facts, from the same sample record the details show. */
+export function sampleHeader({ block, objectFields, fields, recordId, label }) {
+  const s = block.settings ?? {}; const i = recordNumber(recordId);
+  const field = (key) => objectFields.find((f) => f.key === key);
+  const val = (f) => (f ? cellOf(block, f, i) : null);
+  const title = field(s.titleField); const sub = field(s.subtitleField); const status = field(s.statusField);
+  const t = val(title); const st = val(status);
+  return {
+    recordId: recordId ?? recordIdOf(block, 0), objectLabel: label ?? 'Record',
+    title: t ? String(comparable(t)) : `${label ?? 'Record'} ${i + 1}`, subtitle: sub ? String(comparable(val(sub))) : null,
+    status: st && typeof st === 'object' ? st : null, showCover: s.showCover ?? true,
+    facts: fields.filter((f) => ![title?.key, sub?.key, status?.key].includes(f.key)).slice(0, 4).map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i) })), sample: true,
+  };
+}
+
+/** A feed of what happened to a record (who, what, when), deterministic per record. */
+export function sampleTimeline({ block, recordId }) {
+  const s = block.settings ?? {}; const i = recordNumber(recordId); const r = rng(hash(block.objectId ?? block.id) + i * 31);
+  const kinds = [
+    { kind: 'edit', text: 'Changed the weight', detail: null }, { kind: 'status', text: 'Moved the stage to', detail: ['Sent', 'Delivered', 'Draft'] },
+    { kind: 'comment', text: 'Left a comment', detail: ['Customer asked to reschedule.', 'Picked up from the depot.', 'Waiting for the customs paperwork.'] },
+    { kind: 'file', text: 'Added a file', detail: ['Delivery note.pdf', 'Photo.jpg', 'Invoice.pdf'] }, { kind: 'edit', text: 'Updated the customer email', detail: null },
+  ];
+  const events = Array.from({ length: s.maxItems ?? 8 }, (_, n) => {
+    const k = kinds[Math.floor(r() * kinds.length)];
+    const detail = Array.isArray(k.detail) ? k.detail[Math.floor(r() * k.detail.length)] : k.detail;
+    return { id: `ev-${i}-${n}`, who: NAMES[Math.floor(r() * NAMES.length)], kind: k.kind, text: k.text, detail, minutesAgo: 3 + n * 70 + Math.floor(r() * 50) };
+  });
+  events[events.length - 1] = { ...events[events.length - 1], who: NAMES[0], kind: 'created', text: 'Created the record', detail: null };
+  return { events, sample: true };
+}

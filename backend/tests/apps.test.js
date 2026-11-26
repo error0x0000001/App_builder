@@ -173,7 +173,9 @@ describe('blocks, layout and buttons', () => {
     const again = (await c.post(`${A}/actions/${view.id}/popup`, {})).body;
     assert.equal(first.routeId, again.routeId, 'created once');
     const popup = (await c.get(`${A}/pages/${first.routeId}`)).body;
-    const d = popup.layout.rows[0].columns[0].blocks[0];
+    assert.deepEqual(popup.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks.map((b) => b.kind))), ['record_header', 'details', 'timeline'], 'a details page starts with a header, the fields and an activity feed');
+    assert.deepEqual(popup.layout.rows[1].columns.map((x) => x.widthPct), [65, 35]);
+    const d = popup.layout.rows[1].columns[0].blocks[0];
     assert.equal(d.kind, 'details'); assert.equal(d.object.key, 'Shipment');
     assert.ok((await layout()).actions.row.find((a) => a.id === view.id).popupRouteId === first.routeId);
     assert.ok((await c.get(`${A}/logistics`)).body.routes.find((r) => r.id === first.routeId).hidden, 'hidden from the menu');
@@ -181,6 +183,12 @@ describe('blocks, layout and buttons', () => {
     const row = (await c.get(`${A}/blocks/${t}/data?pageSize=5`)).body.rows[2];
     const rec = (await c.get(`${A}/blocks/${d.id}/data?recordId=${row.id}`)).body;
     assert.equal(rec.recordId, row.id);
+    const hdr = popup.layout.rows[0].columns[0].blocks[0];
+    const h = (await c.get(`${A}/blocks/${hdr.id}/data?recordId=${row.id}`)).body;
+    assert.ok(h.title && h.facts.length > 0 && h.objectLabel === 'Shipment');
+    const tl = popup.layout.rows[1].columns[1].blocks[0];
+    const feed = (await c.get(`${A}/blocks/${tl.id}/data?recordId=${row.id}`)).body.events;
+    assert.ok(feed.length >= 3 && feed.at(-1).kind === 'created');
     for (const f of rec.fields.filter((x) => x.key in row.cells)) assert.deepEqual(f.value, row.cells[f.key], `${f.key} matches the table row`);
     assert.ok(rec.fields.filter((x) => x.key in row.cells).length >= 3);
     assert.equal((await c.post(`${A}/actions/${(await layout()).actions.block.find((a) => a.kind === 'refresh').id}/popup`, {})).status, 400, 'a button that opens nothing has no popup');

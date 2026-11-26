@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
-import { sampleCalendar, sampleCards, sampleChart, sampleKanban, sampleStats, sampleRecordFields, sampleTable } from './sampleData.js';
+import { sampleCalendar, sampleCards, sampleChart, sampleKanban, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
 const TTL = { ttlMs: 300_000 };
@@ -212,6 +212,7 @@ export class AppService {
     if (kind === 'stats') return { groupField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'chart') return { dimensionField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'list') return { titleField: first('text') };
+    if (kind === 'record_header') return { titleField: first('text'), subtitleField: first('email'), statusField: first('picklist', 'status_path') };
     return {};
   }
 
@@ -418,9 +419,20 @@ export class AppService {
     const bind = block.objectId ? { objectId: block.objectId } : null;
     const plan = { view: bind && { kind: 'details', title: 'Details', settings: { columns: 2 } }, edit: bind && { kind: 'form', title: 'Edit', settings: { mode: 'edit', columns: 2 } }, add_new: bind && { kind: 'form', title: 'New record', settings: { mode: 'create', columns: 2 } }, duplicate: bind && { kind: 'form', title: 'Duplicate', settings: { mode: 'create', columns: 2 } } }[action.kind];
     const first = plan ? { ...plan, ...bind } : { kind: 'markdown', title: action.label, settings: { content: `## ${action.label}\n\nAdd blocks to this popup in Studio.` } };
-    await this.addBlock({ tenantId, userId, tabId: popupTab.id, body: first });
+    if (action.kind === 'view' && bind) await this.#detailsPage({ tenantId, userId, tabId: popupTab.id, objectId: block.objectId });
+    else await this.addBlock({ tenantId, userId, tabId: popupTab.id, body: first });
     await this.#changed(tenantId, userId, 'popup-create', `Created the popup of the ${action.label} button`);
     return { routeId: route.id };
+  }
+  /** The starting layout of a details page: header (cover, tile, status, key facts), then the field cards beside an activity feed. */
+  async #detailsPage({ tenantId, userId, tabId, objectId }) {
+    await this.addBlock({ tenantId, userId, tabId, body: { kind: 'record_header', objectId, title: 'Record', showTitle: false } });
+    const details = (await this.addBlock({ tenantId, userId, tabId, body: { kind: 'details', objectId, title: 'Details', settings: { columns: 2 } } })).id;
+    const feed = (await this.addBlock({ tenantId, userId, tabId, body: { kind: 'timeline', objectId, title: 'Activity' } })).id;
+    const d = await this.r.block(tenantId, details);
+    await this.placeBlock({ tenantId, userId, blockId: feed, target: { columnId: d.columnId, side: 'right' } });
+    const f = await this.r.block(tenantId, feed);
+    await this.setRowWidths({ tenantId, userId, rowId: d.rowId, widths: [{ id: d.columnId, widthPct: 65 }, { id: f.columnId, widthPct: 35 }] });
   }
   async updateAction({ tenantId, userId, actionId, body }) {
     if (!(await this.r.action(tenantId, actionId))) throw new NotFoundError('Button not found');
@@ -450,6 +462,8 @@ export class AppService {
     switch (block.kind) {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });
+      case 'record_header': return sampleHeader({ block: b, objectFields, fields: chosen, recordId: query.recordId, label: block.object?.label });
+      case 'timeline': return sampleTimeline({ block: b, recordId: query.recordId });
       case 'details': return sampleRecordFields({ block: b, fields: chosen, recordId: query.recordId });
       case 'chart': return sampleChart({ block: b, objectFields });
       case 'stats': return sampleStats({ block: b, objectFields });

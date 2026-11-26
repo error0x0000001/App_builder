@@ -12,7 +12,7 @@ import { useStudio } from '../useApps.js';
 import { cn } from '../../../lib/cn.js';
 
 /** Every block sits in this frame: title, toolbar buttons, and — in Studio mode — the controls to move, configure and remove it. */
-export function BlockFrame({ block, children, onSettings, toolbar, bare = false, card = false, footerActions = false }) {
+export function BlockFrame({ block, children, onSettings, toolbar, bare = false, card = false, footerActions = false, hideHeader = false }) {
   const { studio, run, startBlockDrag, dragBlockId, meta } = useStudio();
   const kind = block.kind;
   const gear = useRef(null);
@@ -46,7 +46,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, bare = false,
       {panel === 'scope' && <DataScopeModal block={block} onClose={() => setPanel(null)} />}
       {panel === 'fields' && <FieldsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
-      {(block.showTitle && block.title) || (!footerActions && block.actions.block.length > 0) || toolbar ? (
+      {!hideHeader && ((block.showTitle && block.title) || (!footerActions && block.actions.block.length > 0) || toolbar) ? (
         <header className="flex flex-wrap items-center gap-3 px-1 pb-1 pt-2">
           {block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}</h3>}
           {!(block.showTitle && block.title) && <span className="flex-1" />}

@@ -1,0 +1,46 @@
+import { Badge } from '../../../components/ui/Badge.jsx';
+import { Spinner } from '../../../components/ui/Spinner.jsx';
+import { hueOf } from '../../../lib/hue.js';
+import { ActionBar } from '../ActionBar.jsx';
+import { Cell } from '../cells.jsx';
+import { useBlockData } from '../useApps.js';
+import { BlockFrame, SampleNote } from './BlockFrame.jsx';
+
+const initialsOf = (t) => t.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const TONE = { gray: { tone: 'neutral' }, brand: { tone: 'accent' }, green: { tone: 'success' }, amber: { tone: 'warning' }, red: { tone: 'danger' } };
+const FACT = ['var(--accent)', 'var(--fi-blue)', 'var(--fi-teal)', 'var(--fi-orange)'];
+
+/** Top of a details page (Untitled UI "profile header"): gradient cover, tile overlapping it, title, status, actions, then the key facts as tinted tiles. */
+export default function HeaderBlock({ block, onSettings }) {
+  const data = useBlockData(block.id, {}); const d = data.data;
+  if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
+  const hue = hueOf(d?.title ?? block.id);
+  return (
+    <BlockFrame block={block} onSettings={onSettings} hideHeader>
+      {!d ? <div className="grid place-items-center py-10"><Spinner /></div> : (
+        <div>
+          {d.showCover && <div aria-hidden="true" className="h-28 w-full rounded-2xl" style={{ background: `linear-gradient(to top right, hsl(${hue} 85% 78%), hsl(${(hue + 55) % 360} 100% 94%))` }} />}
+          <div className={`flex flex-wrap items-start gap-4 px-2 ${d.showCover ? '-mt-9' : ''}`}>
+            <span className="grid size-20 shrink-0 place-items-center rounded-2xl text-2xl font-semibold text-white ring-4 ring-surface" style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 52%), hsl(${(hue + 40) % 360} 75% 45%))` }}>{initialsOf(d.title) || '#'}</span>
+            <div className={`min-w-0 flex-1 ${d.showCover ? 'pt-11' : 'pt-1'}`}>
+              <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-2xl font-semibold tracking-tight text-ink">{d.title}</h2>{d.status && <Badge {...(TONE[d.status.color] ?? { tone: 'neutral' })}>{d.status.label}</Badge>}</div>
+              <p className="truncate text-sm text-muted">{[d.objectLabel, d.subtitle, d.recordId].filter(Boolean).join(' · ')}</p>
+            </div>
+            <div className={d.showCover ? 'pt-11' : ''}><ActionBar actions={block.actions.block} recordId={d.recordId} /></div>
+          </div>
+          {d.facts.length > 0 && (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {d.facts.map((f, i) => (
+                <div key={f.key} className="min-w-0 rounded-xl p-3" style={{ background: `color-mix(in srgb, ${FACT[i % FACT.length]} 8%, var(--surface))` }}>
+                  <dt className="truncate text-xs font-medium text-muted">{f.label}</dt>
+                  <dd className="mt-1 min-w-0 truncate text-lg font-semibold text-ink"><Cell type={f.type} value={f.value} /></dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+      <SampleNote sample={d?.sample} />
+    </BlockFrame>
+  );
+}
