@@ -124,7 +124,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
           )}
         </div>
       )}
-      <div ref={rowSort.containerRef} className={studio ? 'flex flex-col' : 'space-y-4'}>
+      <div ref={rowSort.containerRef} className={studio ? 'flex flex-col' : 'flex flex-col gap-4'}>
         {layout.rows.length === 0 && (
           <div className="grid place-items-center rounded-xl bg-surface-2 px-6 py-16 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>

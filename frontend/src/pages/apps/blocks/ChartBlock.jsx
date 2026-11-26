@@ -14,7 +14,7 @@ const MEASURE = { count: 'Records', sum: 'Total', avg: 'Average', min: 'Smallest
 export default function ChartBlock({ block, onSettings }) {
   const s = block.settings; const data = useBlockData(block.id, {}); const d = data.data;
   const color = COLOR[s.color] ?? COLOR.brand;
-  if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for this chart in its settings.</p></BlockFrame>;
+  if (!block.object) return <BlockFrame block={block} onSettings={onSettings} card><p className="text-sm text-muted">Choose an object for this chart in its settings.</p></BlockFrame>;
   let body = <div className="grid place-items-center py-10"><Spinner /></div>; let legend = null;
   if (d) {
     const measure = MEASURE[d.measure.fn]; const items = d.series.map((x, i) => ({ label: x.label, value: x.value, color: PALETTE[i % PALETTE.length] }));
@@ -39,7 +39,7 @@ export default function ChartBlock({ block, onSettings }) {
   }
   const showLegend = s.showLegend && legend && legend.length > 0;
   return (
-    <BlockFrame block={block} onSettings={onSettings}>
+    <BlockFrame block={block} onSettings={onSettings} card>
       <div className={cn(showLegend && s.legendPosition === 'right' && 'flex items-start gap-6')}><div className="min-w-0 flex-1">{body}</div>{showLegend && <div className={s.legendPosition === 'right' ? 'w-36 shrink-0 pt-2' : 'pt-2'}><ChartLegend items={legend} /></div>}</div>
       <SampleNote sample={d?.sample} />
     </BlockFrame>
