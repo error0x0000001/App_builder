@@ -15,6 +15,7 @@ import { MenuChoice, RoundMenu } from '../../../components/ui/RoundMenu.jsx';
 import { SearchInput } from '../../../components/ui/SearchInput.jsx';
 import { Spinner } from '../../../components/ui/Spinner.jsx';
 import { Tabs } from '../../../components/ui/Tabs.jsx';
+import { gripClass, useSortable } from '../../../components/ui/dnd.jsx';
 import { PageToolbar } from '../../../layouts/PageToolbar.jsx';
 import { formatRelative } from '../../../lib/format.js';
 import { FieldSheet } from '../objects/FieldSheet.jsx';
@@ -87,7 +88,11 @@ function FieldsTab({ object, meta, allFields }) {
   const plain = !debounced && !group && !flag && sort === 'order' && order === 'asc';
   const move = (f, d) => { const ids = allFields.map((x) => x.id); const i = ids.indexOf(f.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; reorder.mutate(ids); };
   const groups = [...new Set(meta.fieldTypes.map((t) => t.group))];
+  const items = list.data?.items ?? [];
+  const canDrag = plain && items.length === list.data?.total;
+  const sortable = useSortable({ ids: items.map((f) => f.id), onReorder: (ids) => reorder.mutate(ids), disabled: !canDrag });
   const columns = [
+    { key: 'grip', label: '', width: 48, render: (f) => <span {...sortable.handleProps(f.id)} role="button" tabIndex={-1} aria-label={`Drag ${f.label} to reorder`} title={canDrag ? 'Drag to reorder' : 'Clear the search, filter and sort to reorder'} className={`${gripClass} ${canDrag ? '' : 'opacity-30'}`} onClick={(e) => e.stopPropagation()}><Icon name="drag" className="size-4" /></span> },
     { key: 'label', label: 'Field', sortable: true, width: 210, render: (f) => <span className="min-w-0"><span className="block truncate font-semibold text-ink">{f.label}</span><span className="block truncate font-mono text-xs text-muted">{f.key}</span></span> },
     { key: 'type', label: 'Type', sortable: true, width: 170, render: (f) => <span className="inline-flex items-center gap-2"><Icon name={typeOf(f.type)?.icon} className="size-4 text-muted" />{typeOf(f.type)?.label ?? f.type}</span> },
     { key: 'flags', label: 'Properties', width: 210, wrap: true, render: (f) => <span className="flex flex-wrap gap-1">{flagBadges(f).map(([l, tone]) => <Badge key={l} tone={tone}>{l}</Badge>)}</span> },
@@ -116,8 +121,9 @@ function FieldsTab({ object, meta, allFields }) {
         <Button shape="round" size="icon" aria-label="New field" disabled={Boolean(object.archivedAt)} onClick={() => setSheet({})}><Icon name="plus" className="size-4" /></Button>
       </PageToolbar>
       {(reorder.error || remove.error) && <ErrorBox error={reorder.error ?? remove.error} />}
-      <DataTable rows={list.data?.items ?? []} loading={list.isPending} columns={columns} storageKey="fields" empty={debounced || group || flag ? 'No fields match.' : 'No fields yet. Add the first one with +.'} onRowClick={(f) => setSheet({ field: f })}
-        sort={{ key: sort === 'order' ? '' : sort, dir: order }} onSort={(key) => { if (!['label', 'type'].includes(key)) return; setOrder(sort === key && order === 'asc' ? 'desc' : 'asc'); setSort(key); }} />
+      <div ref={sortable.containerRef}><DataTable rows={items} loading={list.isPending} columns={columns} storageKey="fields" rowProps={(f) => ({ 'data-sort-id': f.id, 'data-drag-label': f.label })} empty={debounced || group || flag ? 'No fields match.' : 'No fields yet. Add the first one with +.'} onRowClick={(f) => setSheet({ field: f })}
+        sort={{ key: sort === 'order' ? '' : sort, dir: order }} onSort={(key) => { if (!['label', 'type'].includes(key)) return; setOrder(sort === key && order === 'asc' ? 'desc' : 'asc'); setSort(key); }} /></div>
+      {sortable.indicator}
       {sheet && <FieldSheet key={sheet.field?.id ?? 'new'} open objectId={object.id} field={sheet.field} meta={meta} fields={allFields} onClose={() => setSheet(null)} />}
       <ConfirmDialog open={Boolean(removing)} title={`Delete ${removing?.label}?`} description="The field and its configuration are removed. Fields that depend on it block the delete." confirmLabel="Delete field" danger onConfirm={() => remove.mutate(removing)} onClose={() => { setRemoving(null); remove.reset(); }} />
     </div>

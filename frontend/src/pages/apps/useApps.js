@@ -18,5 +18,5 @@ export function useStudioAction() {
   });
 }
 
-export const StudioContext = createContext({ studio: false, run: async () => {}, tabId: null, meta: null });
+export const StudioContext = createContext({ studio: false, run: async () => {}, tabId: null, meta: null, startBlockDrag: null, dragBlockId: null });
 export const useStudio = () => useContext(StudioContext);

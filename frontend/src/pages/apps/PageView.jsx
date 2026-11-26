@@ -1,4 +1,5 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
+import { cn } from '../../lib/cn.js';
 import { useSearchParams } from 'react-router-dom';
 import { appsApi } from '../../api/endpoints.js';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -7,6 +8,7 @@ import { Icon } from '../../components/ui/Icon.jsx';
 import { MenuChoice, RoundMenu } from '../../components/ui/RoundMenu.jsx';
 import { PromptDialog } from '../../components/ui/PromptDialog.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
+import { DropIndicator, beginDrag, gripClass, useSortable } from '../../components/ui/dnd.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { useLocalStorageState } from '../../hooks/useLocalStorageState.js';
@@ -20,6 +22,27 @@ import { ErrorBox } from '../setup/objects/shared.jsx';
 import { StudioContext, useAppMeta, useApp, usePage, useStudioAction } from './useApps.js';
 
 const WIDTHS = [25, 33, 50, 67, 75, 100];
+const snap = (n) => Math.round(n / 5) * 5;
+
+/** Where would a dragged block land if dropped at this point? Rows gaps → a new row; a column's edges → a new column beside it; a column's body → an index among its blocks. */
+function resolveDrop(x, y, blockId, ownRowId) {
+  const hit = document.elementsFromPoint(x, y);
+  const gap = hit.find((el) => el.dataset?.rowGap !== undefined);
+  if (gap) { const r = gap.getBoundingClientRect(); return { target: { rowIndex: Number(gap.dataset.rowGap) }, rect: { left: r.left, width: r.width, top: r.top + r.height / 2 - 2, height: 4 }, kind: 'line' }; }
+  const col = hit.find((el) => el.dataset?.colId);
+  if (!col) return null;
+  const r = col.getBoundingClientRect(); const columnId = col.dataset.colId;
+  const canSplit = Number(col.dataset.rowCols) < 4 || col.dataset.rowId === ownRowId;
+  const edge = Math.min(40, r.width * 0.18);
+  if (canSplit && x < r.left + edge) return { target: { columnId, side: 'left' }, rect: { left: r.left - 2, top: r.top, width: 4, height: r.height }, kind: 'line' };
+  if (canSplit && x > r.right - edge) return { target: { columnId, side: 'right' }, rect: { left: r.right - 2, top: r.top, width: 4, height: r.height }, kind: 'line' };
+  const others = [...col.querySelectorAll(':scope > [data-block-id]')].filter((el) => el.dataset.blockId !== blockId);
+  if (!others.length) return { target: { columnId, index: 0 }, rect: { left: r.left, top: r.top, width: r.width, height: r.height }, kind: 'box' };
+  let index = 0; for (const el of others) { const b = el.getBoundingClientRect(); if (y > b.top + b.height / 2) index += 1; }
+  const ref = others[index]?.getBoundingClientRect(); const prev = others[index - 1]?.getBoundingClientRect();
+  const top = ref ? ref.top - 10 : prev.bottom + 6;
+  return { target: { columnId, index }, rect: { left: r.left, width: r.width, top, height: 4 }, kind: 'line' };
+}
 
 function BlockView({ block, onSettings }) {
   const Block = BLOCKS[block.kind];
@@ -34,19 +57,48 @@ export default function PageView({ appKey, routeId, canStudio }) {
   const app = useApp(appKey);
   const meta = useAppMeta();
   const mutation = useStudioAction();
+  const run2 = (fn) => mutation.mutateAsync(fn).catch((e) => { setError(e); throw e; });
   const [studioOn, setStudioOn] = useLocalStorageState('studio-mode', false);
   const studio = canStudio && studioOn;
-  const [adding, setAdding] = useState(null); const [editing, setEditing] = useState(null); const [menu, setMenu] = useState(false); const [appSheet, setAppSheet] = useState(false); const [tabPrompt, setTabPrompt] = useState(null); const [error, setError] = useState(null);
+  const [error, setError] = useState(null);
+  const [dragBlockId, setDragBlockId] = useState(null); const [drop, setDrop] = useState(null); const [live, setLive] = useState(null); const dropRef = useRef(null);
+  const [adding, setAdding] = useState(null); const [editing, setEditing] = useState(null); const [menu, setMenu] = useState(false); const [appSheet, setAppSheet] = useState(false); const [tabPrompt, setTabPrompt] = useState(null);
+  const rowIds = page.data?.layout.rows.map((r) => r.id) ?? [];
+  const rowSort = useSortable({ ids: rowIds, onReorder: (ids) => run2(() => appsApi.orderRows(page.data.tabId, ids)), disabled: !studio });
   if (page.isPending || meta.isPending) return <div className="grid place-items-center py-24 text-muted"><Spinner className="size-6" /></div>;
   if (page.isError) return <Alert tone="error">{page.error.message}</Alert>;
   const { route, tabs, tabId, layout } = page.data; const m = meta.data;
-  const run = (fn) => mutation.mutateAsync(fn).catch((e) => { setError(e); throw e; });
+  const run = run2;
   const activeTab = tabs.find((t) => t.id === tabId);
   const visibleTabs = tabs.filter((t) => studio || !t.hidden);
+  const startBlockDrag = (block) => (e) => {
+    const element = document.querySelector(`[data-block-id="${block.id}"]`); if (!element) return;
+    const ownRowId = layout.rows.find((r) => r.columns.some((c) => c.blocks.some((b) => b.id === block.id)))?.id;
+    beginDrag({
+      event: e, element,
+      onStart: () => setDragBlockId(block.id),
+      onMove: ({ x, y }) => { const d = resolveDrop(x, y, block.id, ownRowId); dropRef.current = d; setDrop(d); },
+      onEnd: () => { const d = dropRef.current; dropRef.current = null; setDragBlockId(null); setDrop(null); if (d) run(() => appsApi.placeBlock(block.id, d.target)).catch(() => {}); },
+      onCancel: () => { dropRef.current = null; setDragBlockId(null); setDrop(null); },
+    });
+  };
+  /** Dragging the divider between two columns: live preview, one request on release. */
+  const startResize = (row, i) => (e) => {
+    const rowEl = document.querySelector(`[data-row-wrap="${row.id}"]`); if (!rowEl) return;
+    const total = rowEl.getBoundingClientRect().width; const startX = e.clientX;
+    const a0 = row.columns[i].widthPct; const b0 = row.columns[i + 1].widthPct; const pair = a0 + b0;
+    let widths = null;
+    beginDrag({
+      event: e, element: e.currentTarget, ghost: false, cursor: 'col-resize', threshold: 2,
+      onMove: ({ x }) => { const a = Math.max(10, Math.min(pair - 10, snap(a0 + ((x - startX) / total) * 100))); widths = { [row.columns[i].id]: a, [row.columns[i + 1].id]: pair - a }; setLive({ rowId: row.id, widths, x, y: e.clientY }); },
+      onEnd: () => { setLive(null); if (widths && widths[row.columns[i].id] !== a0) run(() => appsApi.setRowWidths(row.id, row.columns.map((c) => ({ id: c.id, widthPct: widths[c.id] ?? c.widthPct })))).catch(() => {}); },
+      onCancel: () => setLive(null),
+    });
+  };
   const blockCount = layout.rows.reduce((n, r) => n + r.columns.reduce((k, c) => k + c.blocks.length, 0), 0);
 
   return (
-    <StudioContext.Provider value={{ studio, run, tabId, meta: m }}>
+    <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId }}>
       {canStudio && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
           {studio && <>
@@ -59,7 +111,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
       {error && <ErrorBox error={error} />}
       {(visibleTabs.length > 1 || studio) && (
         <div className="flex items-center gap-2">
-          <Tabs className="flex-1" label="Page tabs" value={tabId} onChange={(id) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', id); return n; })} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
+          <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={(id) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', id); return n; })} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
           {studio && (
             <>
               <Button size="icon" variant="ghost" aria-label="Add a tab" onClick={() => setTabPrompt({ mode: 'add' })}><Icon name="plus" className="size-4" /></Button>
@@ -72,7 +124,7 @@ export default function PageView({ appKey, routeId, canStudio }) {
           )}
         </div>
       )}
-      <div className="space-y-4">
+      <div ref={rowSort.containerRef} className={studio ? 'flex flex-col' : 'space-y-4'}>
         {layout.rows.length === 0 && (
           <div className="grid place-items-center rounded-xl border border-dashed border-line-strong px-6 py-16 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>
@@ -81,28 +133,49 @@ export default function PageView({ appKey, routeId, canStudio }) {
             {canStudio && !studio && <Button className="mt-4" onClick={() => setStudioOn(true)}>Open Studio</Button>}
           </div>
         )}
-        {layout.rows.map((row) => (
-          <div key={row.id} className="space-y-2">
-            <div className="grid items-start gap-4 grid-cols-1 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${c.widthPct}fr)`).join(' ') }}>
-              {row.columns.map((col) => (
-                <div key={col.id} className={studio ? 'space-y-4 rounded-xl border border-dashed border-line p-2 pt-5' : 'space-y-4'}>
-                  {studio && (
-                    <div className="-mt-4 flex items-center gap-1 text-xs text-muted">
-                      <span>Column {col.widthPct}%</span>
-                      <RoundMenu icon="sliders" label="Column width" align="start">{WIDTHS.map((w) => <MenuChoice key={w} selected={col.widthPct === w} onSelect={() => run(() => appsApi.setColumnWidth(col.id, w))}>{w}%</MenuChoice>)}</RoundMenu>
-                      <Button size="icon" variant="ghost" aria-label="Remove column" className="size-7" onClick={() => run(() => appsApi.deleteColumn(col.id))}><Icon name="x" className="size-4" /></Button>
+        {layout.rows.map((row, ri) => {
+          const widths = live?.rowId === row.id ? live.widths : null;
+          return (
+            <div key={row.id} className="contents">
+              {studio && <div data-row-gap={ri} className="h-4 shrink-0" />}
+              <div data-sort-id={row.id} data-row-wrap={row.id} className={cn('space-y-2', rowSort.draggingId === row.id && 'opacity-40')}>
+                {studio && (
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <span {...rowSort.handleProps(row.id)} role="button" tabIndex={-1} aria-label="Drag to move this row" title="Drag to move this row" className={gripClass}><Icon name="drag" className="size-4" /></span>
+                    <span>Row {ri + 1}</span>
+                    {row.columns.length < 4 && <Button size="sm" variant="ghost" onClick={() => run(() => appsApi.addColumn(tabId, row.id)).catch(() => {})}><Icon name="plus" />Add column</Button>}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 items-start gap-4 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
+                  {row.columns.map((col, ci) => (
+                    <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl border border-dashed border-line p-2 pt-5' : 'space-y-4')}>
+                      {studio && (
+                        <div className="-mt-4 flex items-center gap-1 text-xs text-muted">
+                          <span>Column {widths?.[col.id] ?? col.widthPct}%</span>
+                          <RoundMenu icon="sliders" label="Column width" align="start">{WIDTHS.map((w) => <MenuChoice key={w} selected={col.widthPct === w} onSelect={() => run(() => appsApi.setColumnWidth(col.id, w))}>{w}%</MenuChoice>)}</RoundMenu>
+                          <Button size="icon" variant="ghost" aria-label="Remove column" className="size-7" onClick={() => run(() => appsApi.deleteColumn(col.id))}><Icon name="x" className="size-4" /></Button>
+                        </div>
+                      )}
+                      {col.blocks.map((block) => <BlockView key={block.id} block={block} onSettings={() => setEditing(block)} />)}
+                      {studio && <Button size="sm" variant="neutral" className="w-full border-dashed" onClick={() => setAdding({ columnId: col.id })}><Icon name="plus" />Add block</Button>}
+                      {studio && ci < row.columns.length - 1 && (
+                        <span role="separator" aria-orientation="vertical" aria-label="Drag to resize columns" tabIndex={0} title="Drag to resize"
+                          onPointerDown={startResize(row, ci)} onKeyDown={(e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (!d) return; e.preventDefault(); const a = Math.max(10, Math.min(col.widthPct + row.columns[ci + 1].widthPct - 10, col.widthPct + d)); run(() => appsApi.setRowWidths(row.id, row.columns.map((c, k) => ({ id: c.id, widthPct: k === ci ? a : k === ci + 1 ? col.widthPct + c.widthPct - a : c.widthPct })))).catch(() => {}); }}
+                          className="group/resize absolute -right-[11px] top-0 z-20 hidden h-full w-[6px] cursor-col-resize touch-none items-center justify-center rounded-full outline-none md:flex"><span className="h-10 w-1 rounded-full bg-line-strong transition-colors group-hover/resize:bg-accent group-focus-visible/resize:bg-accent" /></span>
+                      )}
                     </div>
-                  )}
-                  {col.blocks.map((block) => <BlockView key={block.id} block={block} onSettings={() => setEditing(block)} />)}
-                  {studio && <Button size="sm" variant="neutral" className="w-full border-dashed" onClick={() => setAdding({ columnId: col.id })}><Icon name="plus" />Add block</Button>}
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
-            {studio && row.columns.length < 4 && <Button size="sm" variant="ghost" onClick={() => run(() => appsApi.addColumn(tabId, row.id)).catch(() => {})}><Icon name="plus" />Add column</Button>}
-          </div>
-        ))}
+          );
+        })}
+        {studio && layout.rows.length > 0 && <div data-row-gap={layout.rows.length} className="h-4 shrink-0" />}
         {studio && <Button variant="neutral" className="w-full border-dashed" onClick={() => setAdding({})}><Icon name="plus" />Add block in a new row</Button>}
       </div>
+      {rowSort.indicator}
+      {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
+      {live && <div className="pointer-events-none fixed z-[300] rounded-lg bg-ink px-2 py-1 text-xs font-semibold text-surface" style={{ left: live.x + 14, top: live.y + 14 }}>{Object.values(live.widths).join('% / ')}%</div>}
 
       {adding && <AddBlockSheet open onClose={() => setAdding(null)} tabId={tabId} columnId={adding.columnId} meta={m} />}
       {editing && <BlockSheet key={editing.id} block={layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === editing.id) ?? editing} meta={m} onClose={() => setEditing(null)} />}

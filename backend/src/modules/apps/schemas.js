@@ -22,6 +22,9 @@ export const blockPatchSchema = z.object({ title: z.string().trim().max(120), sh
 export const blockFieldsSchema = z.object({ fields: z.array(z.object({ fieldKey: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,40}$/), label: z.string().trim().max(80).nullable().optional(), widthPx: z.number().int().min(40).max(800).nullable().optional(), span: z.number().int().min(1).max(4).nullable().optional(), fixed: z.boolean().optional(), readOnly: z.boolean().optional() }).strict()).max(60) }).strict();
 export const moveSchema = z.object({ direction: z.enum(['up', 'down', 'left', 'right']) }).strict();
 export const columnWidthSchema = z.object({ widthPct: z.number().int().min(5).max(100) }).strict();
+export const placeSchema = z.object({ target: z.union([z.object({ columnId: uuid, index: z.number().int().min(0).max(200) }).strict(), z.object({ columnId: uuid, side: z.enum(['left', 'right']) }).strict(), z.object({ rowIndex: z.number().int().min(0).max(200) }).strict()]) }).strict();
+export const rowWidthsSchema = z.object({ widths: z.array(z.object({ id: uuid, widthPct: z.number().int().min(5).max(95) }).strict()).min(1).max(4) }).strict();
+export const routeMoveSchema = z.object({ parentId: uuid.nullable(), index: z.number().int().min(0).max(500) }).strict();
 export const addColumnSchema = z.object({}).strict();
 
 export const actionBodySchema = z.object({ scope: z.enum(['block', 'row']), kind: z.enum(ACTION_KINDS.map((a) => a.id)), label: z.string().trim().min(1).max(60).optional(), icon: icon.optional(), style: z.enum(ACTION_STYLES).optional(), openMode: z.enum(['none', 'drawer', 'modal', 'page']).optional(), popupTitle: z.string().trim().max(120).optional() }).strict();

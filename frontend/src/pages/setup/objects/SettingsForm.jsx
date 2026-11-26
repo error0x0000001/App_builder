@@ -8,6 +8,7 @@ import { Switch } from '../../../components/ui/Switch.jsx';
 import { SwitchGroup } from '../../../components/ui/SwitchGroup.jsx';
 import { Textarea } from '../../../components/ui/Textarea.jsx';
 import { FormField } from '../../../components/ui/FormField.jsx';
+import { gripClass, useSortable } from '../../../components/ui/dnd.jsx';
 import { ConditionBuilder, buildRefOptions } from './ConditionBuilder.jsx';
 import { TagsInput } from './shared.jsx';
 
@@ -16,14 +17,16 @@ const slug = (s) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/
 
 /** Rows editor shared by picklist values and status stages. */
 function RowsEditor({ rows, onChange, makeRow, columns, label, addLabel }) {
+  const sort = useSortable({ ids: rows.map((_, i) => String(i)), onReorder: (ids) => onChange(ids.map((i) => rows[Number(i)])) });
   return (
     <FormField label={label}>
-      <div className="space-y-2">
+      <div ref={sort.containerRef} className="space-y-2">
         {rows.map((row, i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-line bg-surface p-3">
+          <div key={i} data-sort-id={String(i)} data-drag-label={row.label ?? row.value} className={`space-y-2 rounded-lg border border-line bg-surface p-3 ${sort.draggingId === String(i) ? 'opacity-40' : ''}`}>
             <div className="grid gap-2 sm:grid-cols-2">{columns.main(row, (patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))))}</div>
             <div className="flex flex-wrap items-center gap-4">
               {columns.flags?.(row, (patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))))}
+              <span {...sort.handleProps(String(i))} role="button" tabIndex={-1} aria-label="Drag to reorder" className={gripClass}><Icon name="drag" className="size-4" /></span>
               <span className="ml-auto flex">
                 <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => onChange(move(rows, i, -1))}><Icon name="chevron-up" className="size-4" /></Button>
                 <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === rows.length - 1} onClick={() => onChange(move(rows, i, 1))}><Icon name="chevron-down" className="size-4" /></Button>
@@ -32,6 +35,7 @@ function RowsEditor({ rows, onChange, makeRow, columns, label, addLabel }) {
             </div>
           </div>
         ))}
+        {sort.indicator}
         <Button size="sm" variant="neutral" onClick={() => onChange([...rows, makeRow(rows.length)])}><Icon name="plus" />{addLabel}</Button>
       </div>
     </FormField>

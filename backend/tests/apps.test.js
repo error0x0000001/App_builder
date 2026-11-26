@@ -246,3 +246,89 @@ describe('isolation and speed', () => {
     assert.ok(p99 < 5, `p99 ${p99} ms`);
   });
 });
+
+describe('drag and drop commands', () => {
+  async function setup(c) {
+    await newApp(c); const object = await shipment(c);
+    const { tabId, route } = await home(c);
+    const mk = async (title) => (await block(c, tabId, { kind: 'markdown', title })).body.id;
+    const layout = async () => (await c.get(`${A}/pages/${route.id}`)).body.layout.rows.map((r) => r.columns.map((col) => col.blocks.map((x) => x.title)));
+    const rows = async () => (await c.get(`${A}/pages/${route.id}`)).body.layout.rows;
+    return { object, tabId, route, mk, layout, rows };
+  }
+  const place = (c, id, target) => c.post(`${A}/blocks/${id}/place`, { target });
+
+  it('drops a block into another column at an index, beside a column (a new column), or into a new row; empties are cleaned up', async () => {
+    const c = await boss(); const { mk, layout, rows } = await setup(c);
+    const a = await mk('A'); const b = await mk('B'); const d = await mk('C');
+    assert.deepEqual(await layout(), [[['A']], [['B']], [['C']]]);
+    let r = await rows();
+    assert.equal((await place(c, d, { columnId: r[0].columns[0].id, index: 0 })).status, 204);
+    assert.deepEqual(await layout(), [[['C', 'A']], [['B']]], 'dropped above A in its column; C’s old row disappeared');
+    r = await rows();
+    assert.equal((await place(c, b, { columnId: r[0].columns[0].id, side: 'right' })).status, 204);
+    assert.deepEqual(await layout(), [[['C', 'A'], ['B']]], 'a new column to the right; B’s old row is gone');
+    r = await rows();
+    assert.deepEqual(r[0].columns.map((x) => x.widthPct), [50, 50]);
+    assert.equal((await place(c, a, { columnId: r[0].columns[1].id, side: 'left' })).status, 204);
+    assert.deepEqual(await layout(), [[['C'], ['A'], ['B']]], 'three columns now');
+    assert.deepEqual((await rows())[0].columns.map((x) => x.widthPct).reduce((n, x) => n + x, 0), 100);
+    assert.equal((await place(c, b, { rowIndex: 0 })).status, 204);
+    assert.deepEqual(await layout(), [[['B']], [['C'], ['A']]], 'a new row at the top; the emptied column gave its width away');
+    assert.deepEqual((await rows())[1].columns.map((x) => x.widthPct), [50, 50]);
+    assert.equal((await place(c, d, { rowIndex: 5 })).status, 204);
+    assert.deepEqual(await layout(), [[['B']], [['A']], [['C']]], 'an index past the end means the end');
+    assert.equal((await place(c, d, { columnId: '0198f000-0000-7000-8000-000000000000', index: 0 })).status, 400);
+  });
+
+  it('keeps a block that is alone where it is, and refuses a fifth column', async () => {
+    const c = await boss(); const { mk, layout, rows } = await setup(c);
+    const a = await mk('A');
+    const r = await rows();
+    assert.equal((await place(c, a, { columnId: r[0].columns[0].id, side: 'right' })).status, 204);
+    assert.deepEqual(await layout(), [[['A']]]);
+    const ids = [];
+    for (const t of ['B', 'C', 'D', 'E']) ids.push(await mk(t));
+    let cur = await rows(); let target = cur[0].columns[0].id;
+    for (const id of ids.slice(0, 3)) { assert.equal((await place(c, id, { columnId: target, side: 'right' })).status, 204); cur = await rows(); target = cur[0].columns.at(-1).id; }
+    assert.equal(cur[0].columns.length, 4);
+    assert.equal((await place(c, ids[3], { columnId: target, side: 'right' })).status, 409, 'four columns at most');
+  });
+
+  it('resizes the columns of a row in one step and checks the widths', async () => {
+    const c = await boss(); const { mk, rows, tabId } = await setup(c);
+    const a = await mk('A'); const b = await mk('B');
+    let r = await rows();
+    await place(c, b, { columnId: r[0].columns[0].id, side: 'right' });
+    r = await rows();
+    const [x, y] = r[0].columns;
+    assert.equal((await c.put(`${A}/rows/${r[0].id}/widths`, { widths: [{ id: x.id, widthPct: 70 }, { id: y.id, widthPct: 30 }] })).status, 204);
+    assert.deepEqual((await rows())[0].columns.map((k) => k.widthPct), [70, 30]);
+    assert.equal((await c.put(`${A}/rows/${r[0].id}/widths`, { widths: [{ id: x.id, widthPct: 70 }, { id: y.id, widthPct: 40 }] })).status, 400, 'must add up to 100');
+    assert.equal((await c.put(`${A}/rows/${r[0].id}/widths`, { widths: [{ id: x.id, widthPct: 100 - 5 }] })).status, 400, 'every column needs a width');
+    assert.equal((await c.put(`${A}/rows/${r[0].id}/widths`, { widths: [{ id: x.id, widthPct: 2 }, { id: y.id, widthPct: 98 }] })).status, 400, 'too narrow');
+    assert.ok(a && tabId);
+  });
+
+  it('reorders rows, and moves menu items under groups at a position', async () => {
+    const c = await boss(); const { mk, rows, layout, tabId } = await setup(c);
+    await mk('A'); await mk('B'); await mk('C');
+    const ids = (await rows()).map((r) => r.id).reverse();
+    assert.equal((await c.put(`${A}/tabs/${tabId}/rows-order`, { ids })).status, 204);
+    assert.deepEqual(await layout(), [[['C']], [['B']], [['A']]]);
+    assert.equal((await c.put(`${A}/tabs/${tabId}/rows-order`, { ids: ids.slice(1) })).status, 400);
+
+    const add = (body) => c.post(`${A}/logistics/routes`, body);
+    const g = (await add({ type: 'group', title: 'G' })).body.route;
+    const p1 = (await add({ type: 'page', title: 'P1' })).body.route; const p2 = (await add({ type: 'page', title: 'P2' })).body.route;
+    const tree = async () => { const rs = (await c.get(`${A}/logistics`)).body.routes; const t = (parent) => rs.filter((x) => (x.parentId ?? null) === parent).map((x) => (x.type === 'group' ? `${x.title}[${t(x.id).join(',')}]` : x.title)); return t(null).join(','); };
+    assert.equal(await tree(), 'Home,G[],P1,P2');
+    assert.equal((await c.post(`${A}/routes/${p2.id}/move`, { parentId: g.id, index: 0 })).status, 204);
+    assert.equal((await c.post(`${A}/routes/${p1.id}/move`, { parentId: g.id, index: 1 })).status, 204);
+    assert.equal(await tree(), 'Home,G[P2,P1]');
+    assert.equal((await c.post(`${A}/routes/${p1.id}/move`, { parentId: null, index: 0 })).status, 204);
+    assert.equal(await tree(), 'P1,Home,G[P2]');
+    assert.equal((await c.post(`${A}/routes/${g.id}/move`, { parentId: g.id, index: 0 })).status, 400, 'not inside itself');
+    assert.equal((await c.post(`${A}/routes/${p1.id}/move`, { parentId: p2.id, index: 0 })).status, 400, 'only groups hold items');
+  });
+});

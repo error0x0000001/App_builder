@@ -110,6 +110,16 @@ export class AppService {
     await this.r.deleteRoute(tenantId, routeId);
     await this.#changed(tenantId, userId, 'route-delete', `Deleted ${route.title}`);
   }
+  /** Moves a menu item under a group (or to the top) at a position among its new siblings. */
+  async moveRoute({ tenantId, userId, routeId, parentId, index }) {
+    const route = await this.#route(tenantId, routeId);
+    if (parentId) { await this.#assertGroup(tenantId, route.appId, parentId); if (parentId === routeId || (await this.#descendants(route.appId, routeId)).has(parentId)) throw new ValidationError({ parentId: 'A group can’t be moved inside itself' }); }
+    const siblings = (await this.r.routes(route.appId)).filter((x) => (x.parentId ?? null) === (parentId ?? null) && x.id !== routeId).map((x) => x.id);
+    siblings.splice(Math.max(0, Math.min(index, siblings.length)), 0, routeId);
+    await this.r.updateRoute(tenantId, routeId, { parentId: parentId ?? null });
+    await this.r.setRouteOrder(tenantId, siblings);
+    await this.#changed(tenantId, userId, 'route-move', `Moved ${route.title}`);
+  }
   async reorderRoutes({ tenantId, userId, ids }) { await this.r.setRouteOrder(tenantId, ids); await this.#changed(tenantId, userId, 'route-order', 'Reordered the menu'); }
   async #route(tenantId, id) { const r = await this.r.route(tenantId, id); if (!r) throw new NotFoundError('Page not found'); return r; }
   async #assertGroup(tenantId, appId, id) { const g = await this.r.route(tenantId, id); if (!g || g.appId !== appId || g.type !== 'group') throw new ValidationError({ parentId: 'Choose a group of this app' }); }
@@ -279,6 +289,68 @@ export class AppService {
       await this.r.moveBlock(tenantId, blockId, target.id, last + GAP);
     }
     await this.#changed(tenantId, userId, 'block-move', 'Moved a block');
+  }
+
+  /**
+   * Drops a block somewhere: into a column at an index, beside a column (a new column), or into a new row at an index.
+   * `target`: { columnId, index } | { columnId, side: 'left' | 'right' } | { rowIndex }.
+   * Whatever the block leaves empty (a column, then its row) is cleaned up afterwards, and a row's widths are evened out when columns come or go.
+   */
+  async placeBlock({ tenantId, userId, blockId, target }) {
+    const block = await this.r.block(tenantId, blockId);
+    if (!block) throw new NotFoundError('Block not found');
+    const from = { columnId: block.columnId, rowId: block.rowId };
+    let toColumnId; let toRowId;
+    if (target.rowIndex !== undefined) {
+      const rows = (await this.r.rowsOfTab(block.tabId)).map((x) => x.id);
+      const rowId = await this.r.createRow(tenantId, block.tabId);
+      toColumnId = await this.r.createColumn(tenantId, block.tabId, rowId, 100); toRowId = rowId;
+      const at = Math.max(0, Math.min(target.rowIndex, rows.length)); rows.splice(at, 0, rowId);
+      await this.r.setRowOrder(tenantId, rows);
+      await this.r.moveBlock(tenantId, blockId, toColumnId, GAP);
+    } else {
+      const col = await this.r.column(tenantId, target.columnId);
+      if (!col || col.tabId !== block.tabId) throw new ValidationError({ columnId: 'Choose a column of this page' });
+      if (target.side) {
+        const cols = await this.r.columnsOfRow(col.rowId);
+        if (cols.length >= 4 && col.rowId !== from.rowId) throw new ConflictError('A row holds at most four columns');
+        if (cols.length === 1 && cols[0].id === from.columnId && (await this.r.countBlocksInColumn(from.columnId)) === 1) return; // alone in its own column: nothing to do
+        const newId = await this.r.createColumn(tenantId, block.tabId, col.rowId, 50);
+        const order = cols.map((c) => c.id); const i = order.indexOf(col.id); order.splice(target.side === 'left' ? i : i + 1, 0, newId);
+        await this.r.setColumnOrder(tenantId, order);
+        toColumnId = newId; toRowId = col.rowId;
+        await this.r.moveBlock(tenantId, blockId, newId, GAP);
+        await this.#evenWidths(tenantId, col.rowId);
+      } else {
+        toColumnId = col.id; toRowId = col.rowId;
+        const ids = (await this.r.blocksOfColumn(col.id)).map((b) => b.id).filter((id) => id !== blockId);
+        ids.splice(Math.max(0, Math.min(target.index ?? ids.length, ids.length)), 0, blockId);
+        if (from.columnId !== col.id) await this.r.moveBlock(tenantId, blockId, col.id, GAP * (ids.length + 1));
+        await this.r.setBlockOrder(tenantId, ids);
+      }
+    }
+    if (from.columnId !== toColumnId && (await this.r.countBlocksInColumn(from.columnId)) === 0) {
+      await this.r.deleteColumn(tenantId, from.columnId);
+      if ((await this.r.columnsOfRow(from.rowId)).length === 0) await this.r.deleteRowIfEmpty(from.rowId); else await this.#evenWidths(tenantId, from.rowId);
+    }
+    await this.#changed(tenantId, userId, 'block-place', 'Moved a block');
+  }
+  /** Sets the width of every column of a row in one go (from dragging a divider). The widths must add up to 100. */
+  async setRowWidths({ tenantId, userId, rowId, widths }) {
+    const cols = await this.r.columnsOfRow(rowId);
+    if (!cols.length || cols.some((c) => !widths.some((w) => w.id === c.id)) || widths.length !== cols.length) throw new ValidationError({ widths: 'Send a width for every column of the row' });
+    if ((await this.r.column(tenantId, cols[0].id)) === null) throw new NotFoundError('Row not found');
+    if (widths.reduce((n, w) => n + w.widthPct, 0) !== 100) throw new ValidationError({ widths: 'The widths must add up to 100' });
+    for (const w of widths) await this.r.setColumnWidth(tenantId, w.id, w.widthPct);
+    await this.#changed(tenantId, userId, 'column-width', 'Resized columns');
+  }
+
+  async reorderRows({ tenantId, userId, tabId, ids }) {
+    const tab = await this.#tab(tenantId, tabId);
+    const current = (await this.r.rowsOfTab(tab.id)).map((r) => r.id);
+    if (ids.length !== current.length || !ids.every((id) => current.includes(id))) throw new ValidationError({ ids: 'Send every row once' });
+    await this.r.setRowOrder(tenantId, ids);
+    await this.#changed(tenantId, userId, 'row-order', 'Reordered rows');
   }
 
   async addColumn({ tenantId, userId, rowId, tabId }) {

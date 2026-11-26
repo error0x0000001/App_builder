@@ -106,6 +106,7 @@ export class AppRepository {
   async setColumnWidth(tenantId, id, widthPct) { await this.db.execute(sql`update ui_columns set width_pct = ${widthPct} where tenant_id = ${tenantId} and id = ${id}`); }
   async deleteColumn(tenantId, id) { await this.db.execute(sql`delete from ui_columns where tenant_id = ${tenantId} and id = ${id}`); }
   async deleteRowIfEmpty(rowId) { await this.db.execute(sql`delete from ui_rows r where r.id = ${rowId} and not exists (select 1 from ui_columns c where c.row_id = r.id)`); }
+  async setColumnOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update ui_columns set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
   async setRowOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update ui_rows set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
   async rowsOfTab(tabId) { return this.#rows(sql`select id, sort_order from ui_rows where tab_id = ${tabId} order by sort_order, id`).then((r) => r.map(camel)); }
   async blocksOfColumn(columnId) { return this.#rows(sql`select id, sort_order from ui_blocks where column_id = ${columnId} order by sort_order, id`).then((r) => r.map(camel)); }

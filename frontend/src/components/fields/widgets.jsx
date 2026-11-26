@@ -5,6 +5,7 @@ import { FormField } from '../ui/FormField.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { Input } from '../ui/Input.jsx';
 import { Switch } from '../ui/Switch.jsx';
+import { gripClass, useSortable } from '../ui/dnd.jsx';
 import { cn } from '../../lib/cn.js';
 
 /**
@@ -121,19 +122,22 @@ export function UploadField({ value, onChange, multiple, accept, disabled, label
 export function Checklist({ value, onChange, disabled, allowReorder = true, showProgress = true }) {
   const items = Array.isArray(value) ? value : [];
   const set = (next) => onChange?.(next);
+  const sort = useSortable({ ids: items.map((_, i) => String(i)), onReorder: (ids) => set(ids.map((i) => items[Number(i)])), disabled: disabled || !allowReorder });
   const done = items.filter((i) => i.done).length;
   const move = (i, d) => { const next = [...items]; [next[i], next[i + d]] = [next[i + d], next[i]]; set(next); };
   return (
-    <div className="space-y-2">
+    <div ref={sort.containerRef} className="space-y-2">
       {showProgress && items.length > 0 && <p className="text-xs text-muted">{done} of {items.length} done</p>}
       {items.map((item, i) => (
-        <div key={i} className="flex items-center gap-2">
+        <div key={i} data-sort-id={String(i)} data-drag-label={item.text} className={`flex items-center gap-2 ${sort.draggingId === String(i) ? 'opacity-40' : ''}`}>
+          {allowReorder && <span {...sort.handleProps(String(i))} role="button" tabIndex={-1} aria-label={`Drag item ${i + 1}`} className={gripClass}><Icon name="drag" className="size-4" /></span>}
           <Switch aria-label={`Done: ${item.text}`} checked={item.done} disabled={disabled} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)))} label="" />
           <Input aria-label={`Item ${i + 1}`} value={item.text} disabled={disabled} onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} className="flex-1" />
           {allowReorder && <><Button size="icon" variant="ghost" aria-label="Move up" disabled={disabled || i === 0} onClick={() => move(i, -1)}><Icon name="chevron-up" className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Move down" disabled={disabled || i === items.length - 1} onClick={() => move(i, 1)}><Icon name="chevron-down" className="size-4" /></Button></>}
           <Button size="icon" variant="ghost" aria-label="Remove item" disabled={disabled} onClick={() => set(items.filter((_, j) => j !== i))}><Icon name="x" className="size-4" /></Button>
         </div>
       ))}
+      {sort.indicator}
       <Button size="sm" variant="neutral" disabled={disabled} onClick={() => set([...items, { text: '', done: false }])}><Icon name="plus" />Add item</Button>
     </div>
   );
