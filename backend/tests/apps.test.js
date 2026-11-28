@@ -214,7 +214,7 @@ describe('blocks, layout and buttons', () => {
     assert.deepEqual(page.tabs.map((t) => t.title), ['Details', 'Errands'], 'the top and side zones are not tabs');
     assert.equal(page.frame.object.key, 'Prospect'); assert.equal(page.frame.showSide, true);
     const kinds = (l) => l.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks.map((b) => b.kind)));
-    assert.deepEqual(kinds(page.frame.top), ['record_header', 'path'], 'a highlights panel and the stage path');
+    assert.deepEqual(kinds(page.frame.top), ['record_header', 'path', 'stats'], 'highlights, the stage path, and compact quick stats');
     assert.deepEqual(kinds(page.frame.side), ['timeline', 'list']);
     assert.deepEqual(kinds(page.layout), ['details']);
     const header = page.frame.top.rows[0].columns[0].blocks[0]; assert.equal(header.settings.look, 'highlights');

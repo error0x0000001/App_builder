@@ -472,9 +472,13 @@ export class AppService {
     // Salesforce-style: a compact highlights panel and the stage path above; the tabs on the left; activity (with its quick buttons) and related records on the right
     await add(top, { kind: 'record_header', objectId, title: 'Highlights', showTitle: false, settings: { look: 'highlights' } }); // keeps its Edit and Print buttons
     const pathBlock = await quiet(await add(top, { kind: 'path', objectId, title: 'Path', showTitle: false }));
+    const first = relations[0];
+    if (first) { // quick stats: how many related records, by stage — one slim row
+      const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
+      await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'compact', cardLimit: 6, showTrend: false, ...(group ? { groupField: group.key } : {}) } }));
+    }
     await this.addAction({ tenantId, userId, blockId: pathBlock.id, body: { scope: 'block', kind: 'custom', label: 'Mark status as complete', icon: 'check', style: 'primary', openMode: 'none' } });
     await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
-    const first = relations[0];
     for (const rel of relations.slice(0, 4)) await this.r.createTab({ tenantId, routeId: route.id, title: rel.object.pluralLabel }).then((t) => add(t.id, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: false }));
     const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
     for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await this.addAction({ tenantId, userId, blockId: feed.id, body: { scope: 'block', kind: 'custom', label, icon, style: 'default', openMode: 'none' } });

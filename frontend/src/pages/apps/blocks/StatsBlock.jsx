@@ -14,6 +14,23 @@ const COLS = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols
 export default function StatsBlock({ block, onSettings }) {
   const s = block.settings; const data = useBlockData(block.id, {}); const d = data.data;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for these cards in the settings.</p></BlockFrame>;
+  if (s.style === 'compact') {
+    return (
+      <BlockFrame block={block} onSettings={onSettings} hideHeader card>
+        {!d ? <div className="grid place-items-center py-2"><Spinner /></div> : (
+          <ul className="flex flex-wrap items-stretch gap-x-6 gap-y-2 py-0.5" aria-label={block.title}>
+            <li className="flex items-center text-xs font-semibold uppercase tracking-wide text-muted">{block.object.pluralLabel}</li>
+            {d.cards.map((c, i) => (
+              <li key={c.label} className="flex min-w-0 items-baseline gap-2 border-l border-line pl-4">
+                <span className="text-xl font-semibold tracking-tight text-ink" style={{ color: PALETTE[i % PALETTE.length] }}>{c.value.toLocaleString()}</span>
+                <span className="truncate text-sm text-muted">{c.label}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </BlockFrame>
+    );
+  }
   return (
     <BlockFrame block={block} onSettings={onSettings}>
       {!d ? <div className="grid place-items-center py-8"><Spinner /></div> : (
