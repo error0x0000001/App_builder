@@ -153,9 +153,19 @@ export function sampleHeader({ block, objectFields, fields, recordId, label }) {
   return {
     recordId: recordId ?? recordIdOf(block, 0), objectLabel: label ?? 'Record',
     title: t ? String(comparable(t)) : `${label ?? 'Record'} ${i + 1}`, subtitle: sub ? String(comparable(val(sub))) : null,
-    status: st && typeof st === 'object' ? st : null, showCover: s.showCover ?? true,
-    facts: fields.filter((f) => ![title?.key, sub?.key, status?.key].includes(f.key)).slice(0, 4).map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i, salt) })), sample: true,
+    status: st && typeof st === 'object' ? st : null, showCover: s.showCover ?? true, look: s.look ?? 'cover',
+    facts: fields.filter((f) => ![title?.key, sub?.key, status?.key].includes(f.key)).slice(0, s.look === 'highlights' ? 5 : 4).map((f) => ({ key: f.key, label: f.label, type: f.type, value: cellOf(block, f, i, salt) })), sample: true,
   };
+}
+
+/** The stages of a record's stage field and where the sample record is. */
+export function samplePath({ block, objectFields, recordId }) {
+  const s = block.settings ?? {}; const { i, salt } = parseRecord(recordId);
+  const field = objectFields.find((f) => f.key === s.stageField);
+  const stages = (field?.settings?.values ?? []).map((v) => ({ value: v.value, label: v.label ?? v.value }));
+  const cell = field ? cellOf(block, field, i, salt) : null; const label = cell && typeof cell === 'object' ? cell.label : null;
+  const found = stages.findIndex((x) => x.label === label || x.value === label);
+  return { stages, current: found >= 0 ? found : 0, fieldLabel: field?.label ?? null, sample: true };
 }
 
 /** A feed of what happened to a record (who, what, when), deterministic per record. */

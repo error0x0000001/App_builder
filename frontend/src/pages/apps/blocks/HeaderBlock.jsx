@@ -15,6 +15,27 @@ export default function HeaderBlock({ block, onSettings }) {
   const data = useBlockData(block.id, {}); const d = data.data;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
   const hue = hueOf(d?.title ?? block.id);
+  if (d?.look === 'highlights') {
+    return (
+      <BlockFrame block={block} onSettings={onSettings} hideHeader card>
+        <div className="flex flex-wrap items-start gap-3 py-1">
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white" style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 52%), hsl(${(hue + 40) % 360} 75% 45%))` }}>{initialsOf(d.title)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-muted">{d.objectLabel}{d.status && <> · <span className="text-ink">{d.status.label}</span></>}</p>
+            <h2 className="truncate text-xl font-semibold tracking-tight text-ink">{d.title}</h2>
+          </div>
+          <ActionBar actions={block.actions.block} recordId={d.recordId} />
+        </div>
+        {d.facts.length > 0 && (
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-3 xl:grid-cols-5">
+            {d.facts.map((f) => (
+              <div key={f.key} className="min-w-0"><dt className="truncate text-xs text-muted">{f.label}</dt><dd className="mt-0.5 min-w-0 truncate text-sm font-medium text-ink"><Cell type={f.type} value={f.value} /></dd></div>
+            ))}
+          </dl>
+        )}
+      </BlockFrame>
+    );
+  }
   return (
     <BlockFrame block={block} onSettings={onSettings} hideHeader>
       {!d ? <div className="grid place-items-center py-10"><Spinner /></div> : (

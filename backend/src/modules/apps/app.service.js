@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
-import { sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
+import { samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
 const TTL = { ttlMs: 300_000 };
@@ -220,6 +220,7 @@ export class AppService {
     if (kind === 'stats') return { groupField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'chart') return { dimensionField: first('picklist', 'status_path'), measureField: first('number', 'decimal', 'currency') };
     if (kind === 'list') return { titleField: first('text') };
+    if (kind === 'path') return { stageField: first('status_path', 'picklist') };
     if (kind === 'record_header') return { titleField: first('text'), subtitleField: first('email'), statusField: first('picklist', 'status_path') };
     return {};
   }
@@ -468,17 +469,16 @@ export class AppService {
     const add = (tabId, spec) => this.addBlock({ tenantId, userId, tabId, body: spec });
     const quiet = async (made) => { for (const aid of await this.r.actionsOf(made.id, 'block')) await this.r.deleteAction(tenantId, aid); return made; }; // the template puts the buttons in one row, not on every block
     const objectId = target.object.id;
-    await quiet(await add(top, { kind: 'record_header', objectId, title: 'Record', showTitle: false }));
+    // Salesforce-style: a compact highlights panel and the stage path above; the tabs on the left; activity (with its quick buttons) and related records on the right
+    await add(top, { kind: 'record_header', objectId, title: 'Highlights', showTitle: false, settings: { look: 'highlights' } }); // keeps its Edit and Print buttons
+    const pathBlock = await quiet(await add(top, { kind: 'path', objectId, title: 'Path', showTitle: false }));
+    await this.addAction({ tenantId, userId, blockId: pathBlock.id, body: { scope: 'block', kind: 'custom', label: 'Mark status as complete', icon: 'check', style: 'primary', openMode: 'none' } });
+    await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
     const first = relations[0];
-    if (first) {
-      const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
-      await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'tinted', cardLimit: 4, groupField: group?.key ?? null } }));
-    }
-    await add(top, { kind: 'buttons', title: 'Buttons', showTitle: false });
-    await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2 } }));
     for (const rel of relations.slice(0, 4)) await this.r.createTab({ tenantId, routeId: route.id, title: rel.object.pluralLabel }).then((t) => add(t.id, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: false }));
-    if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: `Latest ${first.object.pluralLabel.toLowerCase()}`, collapsible: true, collapsed: true, settings: { columns: 1, pageSize: 4 } }));
-    await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity', collapsible: true }));
+    const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
+    for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await this.addAction({ tenantId, userId, blockId: feed.id, body: { scope: 'block', kind: 'custom', label, icon, style: 'default', openMode: 'none' } });
+    if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: first.object.pluralLabel, collapsible: true, collapsed: false, settings: { columns: 1, pageSize: 4 } }));
     await this.#changed(tenantId, userId, 'record-page', `Created the details page ${body.title}`);
     return route;
   }
@@ -527,6 +527,7 @@ export class AppService {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });
       case 'record_header': return sampleHeader({ block: b, objectFields, fields: chosen, recordId: query.recordId, label: block.object?.label });
+      case 'path': return samplePath({ block: b, objectFields, recordId: query.recordId });
       case 'timeline': return sampleTimeline({ block: b, recordId: query.recordId });
       case 'details': return sampleRecordFields({ block: b, fields: chosen, recordId: query.recordId });
       case 'chart': return sampleChart({ block: b, objectFields });

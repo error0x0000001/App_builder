@@ -156,6 +156,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   return (
     <RecordContext.Provider value={{ recordId }}>
     <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null }}>
+      <div className={frame ? '-mx-4 -mt-5 -mb-4 space-y-3 bg-surface-2/70 px-4 pb-4 pt-5' : 'contents'}>
       {canStudio && !embedded && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
           {studio && <>
@@ -168,23 +169,25 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       )}
       {error && <ErrorBox error={error} />}
       {frame && renderZone(frame.topTabId, frame.top, topSort, true)}
-      {(visibleTabs.length > 1 || studio) && (
-        <div className="flex items-center gap-2">
-          <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
-          {studio && (
-            <>
-              <Button size="icon" variant="ghost" aria-label="Add a tab" onClick={() => setTabPrompt({ mode: 'add' })}><Icon name="plus" className="size-4" /></Button>
-              <RoundMenu icon="more-horizontal" label="Tab options">
-                <MenuChoice onSelect={() => setTabPrompt({ mode: 'rename', tab: activeTab })}>Rename this tab</MenuChoice>
-                <MenuChoice onSelect={() => run(() => appsApi.updateTab(tabId, { hidden: !activeTab.hidden }))}>{activeTab?.hidden ? 'Show this tab' : 'Hide this tab'}</MenuChoice>
-                <MenuChoice onSelect={() => run(() => appsApi.deleteTab(tabId)).catch(() => {})}>Delete this tab</MenuChoice>
-              </RoundMenu>
-            </>
-          )}
+      <div className={frame?.showSide ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]' : 'contents'}>
+        <div className={frame ? 'min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4' : 'contents'}>
+        {(visibleTabs.length > 1 || studio) && (
+          <div className="flex items-center gap-2">
+            <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
+            {studio && (
+              <>
+                <Button size="icon" variant="ghost" aria-label="Add a tab" onClick={() => setTabPrompt({ mode: 'add' })}><Icon name="plus" className="size-4" /></Button>
+                <RoundMenu icon="more-horizontal" label="Tab options">
+                  <MenuChoice onSelect={() => setTabPrompt({ mode: 'rename', tab: activeTab })}>Rename this tab</MenuChoice>
+                  <MenuChoice onSelect={() => run(() => appsApi.updateTab(tabId, { hidden: !activeTab.hidden }))}>{activeTab?.hidden ? 'Show this tab' : 'Hide this tab'}</MenuChoice>
+                  <MenuChoice onSelect={() => run(() => appsApi.deleteTab(tabId)).catch(() => {})}>Delete this tab</MenuChoice>
+                </RoundMenu>
+              </>
+            )}
+          </div>
+        )}
+          <div className="min-w-0">{renderZone(tabId, layout, rowSort)}</div>
         </div>
-      )}
-      <div className={frame?.showSide ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]' : undefined}>
-        <div className="min-w-0">{renderZone(tabId, layout, rowSort)}</div>
         {frame?.showSide && <aside className="min-w-0">{renderZone(frame.sideTabId, frame.side, sideSort, true)}</aside>}
       </div>
       {rowSort.indicator}
@@ -197,6 +200,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       {appSheet && app.data && <AppSheet app={app.data.app} meta={m} onClose={() => setAppSheet(false)} />}
       {tabPrompt && <PromptDialog open title={tabPrompt.mode === 'add' ? 'New tab' : 'Rename tab'} initial={tabPrompt.tab?.title ?? ''} confirmLabel={tabPrompt.mode === 'add' ? 'Add tab' : 'Save'} onClose={() => setTabPrompt(null)}
         onSubmit={(title) => run(() => (tabPrompt.mode === 'add' ? appsApi.createTab(routeId, { title }) : appsApi.updateTab(tabPrompt.tab.id, { title })))} />}
+      </div>
     </StudioContext.Provider>
     </RecordContext.Provider>
   );

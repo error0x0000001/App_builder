@@ -214,12 +214,13 @@ describe('blocks, layout and buttons', () => {
     assert.deepEqual(page.tabs.map((t) => t.title), ['Details', 'Errands'], 'the top and side zones are not tabs');
     assert.equal(page.frame.object.key, 'Prospect'); assert.equal(page.frame.showSide, true);
     const kinds = (l) => l.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks.map((b) => b.kind)));
-    assert.deepEqual(kinds(page.frame.top), ['record_header', 'stats', 'buttons']);
-    assert.deepEqual(kinds(page.frame.side), ['list', 'timeline']);
+    assert.deepEqual(kinds(page.frame.top), ['record_header', 'path'], 'a highlights panel and the stage path');
+    assert.deepEqual(kinds(page.frame.side), ['timeline', 'list']);
     assert.deepEqual(kinds(page.layout), ['details']);
-    const stats = page.frame.top.rows[1].columns[0].blocks[0];
-    assert.equal(stats.relatedField, 'lead'); assert.equal(stats.object.key, 'Errand');
-    assert.ok(page.frame.side.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).every((b) => b.collapsible));
+    const header = page.frame.top.rows[0].columns[0].blocks[0]; assert.equal(header.settings.look, 'highlights');
+    const feed = page.frame.side.rows[0].columns[0].blocks[0]; assert.deepEqual(feed.actions.block.map((a) => a.label), ['Log a call', 'New task', 'Email']);
+    const sideList = page.frame.side.rows[1].columns[0].blocks[0]; assert.equal(sideList.relatedField, 'lead'); assert.equal(sideList.object.key, 'Errand');
+    assert.equal(page.layout.rows[0].columns[0].blocks[0].settings.style, 'sections');
     const tasksTab = page.tabs[1];
     const tasks = (await c.get(`${A}/pages/${routeId}?tab=${tasksTab.id}`)).body.layout.rows[0].columns[0].blocks[0];
     assert.equal(tasks.kind, 'table'); assert.equal(tasks.relatedField, 'lead');
@@ -233,8 +234,8 @@ describe('blocks, layout and buttons', () => {
     const { tabId } = await home(c);
     const plain = (await block(c, tabId, { kind: 'table', objectId: task.id })).body.id;
     assert.equal((await c.patch(`${A}/blocks/${plain}`, { relatedField: 'lead' })).status, 400, 'an ordinary page has no record');
-    // a buttons block works on the page's object; "open this page" points a button at an existing page
-    const btn = page.frame.top.rows[2].columns[0].blocks[0].actions.block.find((x) => x.kind === 'edit');
+    // the highlights panel's buttons work on the page's object; "open this page" points a button at an existing page
+    const btn = page.frame.top.rows[0].columns[0].blocks[0].actions.block.find((x) => x.kind === 'edit');
     const popup = (await c.post(`${A}/actions/${btn.id}/popup`, {})).body;
     assert.equal((await c.get(`${A}/pages/${popup.routeId}`)).body.layout.rows[0].columns[0].blocks[0].object.key, 'Prospect');
     const list = (await block(c, tabId, { kind: 'table', objectId: lead.id })).body.id;

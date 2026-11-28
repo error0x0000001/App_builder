@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Icon } from '../../../components/ui/Icon.jsx';
 import { Spinner } from '../../../components/ui/Spinner.jsx';
 import { cn } from '../../../lib/cn.js';
@@ -9,12 +10,43 @@ const ICON = { text: 'type', long_text: 'align-left', rich_text: 'align-left', e
 const TINT = ['var(--accent)', 'var(--fi-blue)', 'var(--fi-teal)', 'var(--fi-orange)', 'var(--fi-pink)', 'var(--fi-indigo)'];
 const COLS = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 xl:grid-cols-3' };
 
+const SECTION = 6;
+/** Salesforce-style: collapsible sections (a shaded bar with a chevron), label above value, a hairline under each field, a pencil when hovered. */
+function Sections({ fields, columns, objectLabel }) {
+  const groups = []; for (let i = 0; i < fields.length; i += SECTION) groups.push(fields.slice(i, i + SECTION));
+  const [shut, setShut] = useState({});
+  return (
+    <div className="space-y-4">
+      {groups.map((g, gi) => (
+        <section key={gi}>
+          <button type="button" aria-expanded={!shut[gi]} onClick={() => setShut((s) => ({ ...s, [gi]: !s[gi] }))} className="flex w-full items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-left text-sm font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Icon name={shut[gi] ? 'chevron-right' : 'chevron-down'} className="size-4 text-muted" />{gi === 0 ? `${objectLabel ?? 'Record'} information` : 'Additional information'}
+          </button>
+          {!shut[gi] && (
+            <dl className={cn('mt-2 grid gap-x-10', COLS[columns] ?? COLS[2])}>
+              {g.map((f) => (
+                <div key={f.key} className="group/row flex min-w-0 items-start justify-between gap-2 border-b border-line py-2.5">
+                  <div className="min-w-0"><dt className="truncate text-xs text-muted">{f.label}</dt><dd className="mt-0.5 min-w-0 break-words text-sm text-ink"><Cell type={f.type} value={f.value} /></dd></div>
+                  <Icon name="edit" className="mt-1 size-4 shrink-0 text-muted opacity-0 transition-opacity group-hover/row:opacity-100" />
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** One record as field cards (a tinted icon per field type) or, in "plain" look, a simple label / value list. */
 export default function DetailsBlock({ block, onSettings }) {
   const data = useBlockData(block.id, {}); const s = block.settings;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
   const fields = (data.data?.fields ?? []).filter((f) => !s.hideEmpty || (f.value !== null && f.value !== '' && f.value !== undefined));
-  const cards = s.style !== 'plain';
+  const cards = s.style === 'cards';
+  if (s.style === 'sections') {
+    return <BlockFrame block={block} onSettings={onSettings} bare>{data.isPending ? <div className="grid place-items-center py-6"><Spinner /></div> : <Sections fields={fields} columns={s.columns} objectLabel={block.object.label} />}<SampleNote sample={data.data?.sample} /></BlockFrame>;
+  }
   return (
     <BlockFrame block={block} onSettings={onSettings} card={cards}>
       {data.isPending ? <div className="grid place-items-center py-6"><Spinner /></div> : (
