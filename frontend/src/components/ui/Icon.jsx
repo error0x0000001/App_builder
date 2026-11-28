@@ -3,6 +3,7 @@ import {
   Home02, InfoCircle, LayoutLeft, Lock01, LogOut01, Mail01, Monitor01, Moon01, Plus, RefreshCw01, SearchLg, Sliders01, Sun, SwitchVertical01, Trash01, User01, Users01, XClose, ShieldTick,
   FaceSmile, CornerUpLeft, CornerUpRight, Pin01, Send01, MessageChatCircle, Bell01, BellOff01, Archive, Phone01, VideoRecorder, UserPlus02, Microphone01, MicrophoneOff01, PhoneX, Airplay, VideoRecorderOff, BarChartSquare02, Hand, Image01, Play, PauseCircle, CalendarPlus01, ClockStopwatch, Eye as EyeIcon,
 } from '@untitledui/icons';
+import { Square, Circle, Cursor01, FlipBackward, FlipForward, ZoomIn, ZoomOut, Expand01 } from '@untitledui/icons';
 import { Type01, AlignLeft, Hash02, Percent02, CurrencyDollar, Flag01, Tag01, GitMerge, Shuffle01, Variable, Calculator, Table, MarkerPin01, PenTool01, QrCode01, Bold01, Italic01, Underline01, ChevronUp, HelpCircle, Camera01, StopCircle as StopSquare, DotsGrid } from '@untitledui/icons';
 
 /**
@@ -10,6 +11,7 @@ import { Type01, AlignLeft, Hash02, Percent02, CurrencyDollar, Flag01, Tag01, Gi
  * add an icon by importing it above and giving it a name here. Only the icons listed are bundled (the package is tree-shakeable).
  */
 const ICONS = {
+  square: Square, circle: Circle, cursor: Cursor01, undo: FlipBackward, redo: FlipForward, 'zoom-in': ZoomIn, 'zoom-out': ZoomOut, maximize: Expand01, unlock: Lock01,
   server: Server01, rocket: Rocket01, branch: GitBranch01, terminal: Terminal, activity: Activity, 'stop-circle': StopCircle, 'play-circle': PlayCircle, cpu: CpuChip01, package: Package, 'file-code': FileCode01,
   layers: LayersThree01, swap: SwitchHorizontal01, external: LinkExternal01,
   home: Home02, briefcase: Briefcase01, target: Target01, building: Building02, 'trend-up': TrendUp01, 'life-buoy': LifeBuoy01, megaphone: Announcement01, 'check-square': CheckSquare,

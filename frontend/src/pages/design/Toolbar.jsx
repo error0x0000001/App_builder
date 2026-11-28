@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { designApi } from '../../api/endpoints.js';
+import { Button } from '../../components/ui/Button.jsx';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx';
+import { Icon } from '../../components/ui/Icon.jsx';
+import { Input } from '../../components/ui/Input.jsx';
+import { PromptDialog } from '../../components/ui/PromptDialog.jsx';
+import { MenuChoice, RoundButton, RoundMenu } from '../../components/ui/RoundMenu.jsx';
+import { Select } from '../../components/ui/Select.jsx';
+import { Tooltip as Tip } from '../../components/ui/Tooltip.jsx';
+import { cn } from '../../lib/cn.js';
+import { useHistory, usePages, useProject, useSelection, useStatus, useTool, useViewport } from './store.js';
+
+const Tooltip = ({ content, children }) => <Tip label={content}>{children}</Tip>;
+const TOOLS = [['select', 'cursor', 'Move', 'V'], ['frame', 'layers', 'Frame / artboard', 'F'], ['rect', 'square', 'Rectangle', 'R'], ['ellipse', 'circle', 'Ellipse', 'O'], ['text', 'type', 'Text', 'T'], ['line', 'minus', 'Line', 'L'], ['image', 'image', 'Image', 'I'], ['button', 'check-square', 'Button', 'B']];
+
+export function Toolbar({ store, onPreview }) {
+  const project = useProject(store); const tool = useTool(store); const history = useHistory(store); const status = useStatus(store); const vp = useViewport(store); const selection = useSelection(store);
+  const artboard = selection.map((id) => store.elements.get(id)?.artboardId ?? (store.artboards.has(id) ? id : null)).find(Boolean) ?? null;
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+      <Tooltip content="All designs"><Link to="/app/design" aria-label="All designs" className="grid size-8 place-items-center rounded-lg text-muted outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-ring"><Icon name="chevron-left" className="size-5" /></Link></Tooltip>
+      <Input key={project.title} aria-label="Design name" defaultValue={project.title} maxLength={80} className="h-8 w-52 border-transparent bg-transparent font-semibold hover:border-line-strong"
+        onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== project.title) store.commit([{ op: 'project.set', set: { title: v } }]); else e.target.value = project.title; }} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+      <span className={cn('text-xs', status.state === 'error' ? 'text-danger' : 'text-muted')} role="status">{status.state === 'saving' ? 'Saving…' : status.state === 'error' ? status.error : 'Saved'}</span>
+      <div className="mx-auto flex items-center gap-1" role="toolbar" aria-label="Tools">
+        {TOOLS.map(([id, icon, label, key]) => <Tooltip key={id} content={`${label} (${key})`}><RoundButton icon={icon} label={label} size="md" active={tool === id} onClick={() => store.setTool(id)} /></Tooltip>)}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Tooltip content="Undo (⌘Z)"><RoundButton icon="undo" label="Undo" disabled={!history.canUndo} className="disabled:opacity-40" onClick={() => store.undo()} /></Tooltip>
+        <Tooltip content="Redo (⇧⌘Z)"><RoundButton icon="redo" label="Redo" disabled={!history.canRedo} className="disabled:opacity-40" onClick={() => store.redo()} /></Tooltip>
+        <RoundMenu icon="zoom-in" label={`Zoom ${Math.round(vp.zoom * 100)}%`} size="md" align="end">
+          <MenuChoice onSelect={() => store.fit()}>Zoom to fit</MenuChoice>
+          {[0.25, 0.5, 1, 2].map((z) => <MenuChoice key={z} selected={Math.abs(vp.zoom - z) < 0.01} onSelect={() => store.zoomTo(z)}>{z * 100}%</MenuChoice>)}
+        </RoundMenu>
+        <span className="w-10 text-xs tabular-nums text-muted">{Math.round(vp.zoom * 100)}%</span>
+        <RoundMenu icon="download" label="Export" size="md" align="end">
+          <MenuChoice onSelect={() => window.open(designApi.exportUrl(project.id, { artboard: artboard ?? undefined, download: true }), '_blank')}>{artboard ? 'This artboard as HTML' : 'All artboards as HTML'}</MenuChoice>
+          {artboard && <MenuChoice onSelect={() => window.open(designApi.exportUrl(project.id, { download: true }), '_blank')}>All artboards as HTML</MenuChoice>}
+        </RoundMenu>
+        <Button size="sm" onClick={() => onPreview(artboard)}><Icon name="play" className="size-4" />Preview</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Pages of the design: a switcher with add, rename and delete. */
+export function PageSwitcher({ store }) {
+  const pages = usePages(store); const [prompt, setPrompt] = useState(null); const [confirm, setConfirm] = useState(false);
+  const current = pages.find((p) => p.id === store.pageId) ?? pages[0];
+  return (
+    <div className="flex items-end gap-2 border-b border-line p-3">
+      <div className="min-w-0 flex-1"><Select aria-label="Page" options={pages.map((p) => ({ value: p.id, label: p.name }))} value={current?.id ?? ''} onChange={(id) => store.switchPage(id)} /></div>
+      <RoundMenu icon="more-horizontal" label="Page options" align="start">
+        <MenuChoice onSelect={() => setPrompt('add')}>Add a page</MenuChoice>
+        <MenuChoice onSelect={() => setPrompt('rename')}>Rename this page</MenuChoice>
+        {pages.length > 1 && <MenuChoice onSelect={() => setConfirm(true)}>Delete this page</MenuChoice>}
+      </RoundMenu>
+      <PromptDialog open={Boolean(prompt)} title={prompt === 'add' ? 'New page' : 'Rename page'} initial={prompt === 'rename' ? current?.name : ''} confirmLabel={prompt === 'add' ? 'Add page' : 'Save'} onClose={() => setPrompt(null)}
+        onSubmit={async (name) => { if (prompt === 'add') { const id = crypto.randomUUID(); await store.commit([{ op: 'page.add', id, name }]); await store.switchPage(id); } else store.commit([{ op: 'page.set', id: current.id, set: { name } }]); }} />
+      <ConfirmDialog open={confirm} title="Delete this page?" description={`“${current?.name}” and everything on it will be removed. You can undo this.`} confirmLabel="Delete" danger onClose={() => setConfirm(false)}
+        onConfirm={async () => { const next = pages.find((p) => p.id !== current.id); await store.commit([{ op: 'page.remove', id: current.id }]); await store.switchPage(next.id); }} />
+    </div>
+  );
+}

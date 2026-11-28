@@ -296,3 +296,16 @@ export const appsApi = {
   orderActions: (blockId, scope, ids) => put(`/apps/blocks/${blockId}/actions-order`, { scope, ids }),
   data: (blockId, params) => get(`/apps/blocks/${blockId}/data${qs(params)}`),
 };
+
+/** Design projects. The editor opens one document and sends every change as a batch of operations; the server answers with the inverse batch (undo). */
+export const designApi = {
+  meta: () => get('/design/meta'),
+  list: (params) => get(`/design/projects${qs(params)}`),
+  create: (body) => post('/design/projects', body),
+  get: (id, page) => get(`/design/projects/${id}${page ? `?page=${page}` : ''}`),
+  update: (id, body) => patch(`/design/projects/${id}`, body),
+  remove: (id) => del(`/design/projects/${id}`),
+  duplicate: (id) => post(`/design/projects/${id}/duplicate`),
+  ops: (id, ops, baseRev) => post(`/design/projects/${id}/ops`, { ...(baseRev === undefined ? {} : { baseRev }), ops }),
+  exportUrl: (id, { artboard, download } = {}) => `/api/v1/design/projects/${id}/export${qs({ artboard, download: download ? 1 : undefined })}`,
+};

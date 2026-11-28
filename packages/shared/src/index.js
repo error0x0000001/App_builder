@@ -15,3 +15,4 @@ export * from './drive.js';
 export * from './chat.js';
 export * from './integrations.js';
 export * from './deployments.js';
+export * from './design.js';

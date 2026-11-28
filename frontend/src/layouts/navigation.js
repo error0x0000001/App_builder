@@ -22,6 +22,7 @@ export const NAV = {
   ],
   groups: [
     { label: 'Documents', icon: 'folder', panel: 'documents', defaultOpen: true, items: [{ to: '/app/documents', icon: 'folder', label: 'Documents', bleed: true, panes: true }] },
+    { label: 'Design', icon: 'palette', defaultOpen: true, items: [{ to: '/app/design', icon: 'palette', label: 'Design', prefix: true, bleed: true, panes: true, minRole: 'viewer' }] },
     { label: 'Chat', icon: 'chat', panel: 'chat', defaultOpen: true, items: [{ to: '/app/chat', icon: 'chat', label: 'Chat', prefix: true, bleed: true, panes: true }] },
     { label: 'Deployments', icon: 'rocket', defaultOpen: true, items: [
       { to: '/app/deployments', end: true, also: ['/app/deployments/p/', '/app/deployments/s/'], icon: 'rocket', label: 'Projects', feature: 'deployments' },
