@@ -307,5 +307,8 @@ export const designApi = {
   remove: (id) => del(`/design/projects/${id}`),
   duplicate: (id) => post(`/design/projects/${id}/duplicate`),
   ops: (id, ops, baseRev) => post(`/design/projects/${id}/ops`, { ...(baseRev === undefined ? {} : { baseRev }), ops }),
+  publish: (id, slug) => post(`/design/projects/${id}/publish`, { slug }),
+  unpublish: (id) => del(`/design/projects/${id}/publish`),
+  sitePreview: (id, page) => get(`/design/projects/${id}/site-preview${page ? `?page=${page}` : ''}`),
   exportUrl: (id, { artboard, download } = {}) => `/api/v1/design/projects/${id}/export${qs({ artboard, download: download ? 1 : undefined })}`,
 };

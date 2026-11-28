@@ -76,13 +76,17 @@ export function createGestures(store, getVp) {
     }
     return null;
   }
-  function flexIndex(parentId, dragged, ex, ey) {
-    const parent = store.elements.get(parentId); const row = parent.layout === 'row';
+  /** The layout an element's parent gives it: a frame's own, or — directly on a website page — a column. */
+  const flowOf = (r) => (r.parentId ? store.elements.get(r.parentId)?.layout ?? 'absolute' : (store.artboards.get(r.artboardId)?.layout === 'column' ? 'column' : 'absolute'));
+  /** Where in a row, column or grid the dragged element lands: the number of siblings that come before the pointer. */
+  function flexIndex(parentId, dragged, ex, ey, artboardId) {
+    const layout = parentId ? store.elements.get(parentId).layout : 'column';
     let idx = 0;
-    for (const c of store.childrenOf(parentId)) {
+    for (const c of (parentId ? store.childrenOf(parentId) : store.rootsOf(artboardId))) {
       if (c === dragged) continue;
       const r = nodeOf(c)?.getBoundingClientRect(); if (!r) continue;
-      if ((row ? r.left + r.width / 2 : r.top + r.height / 2) < (row ? ex : ey)) idx += 1;
+      const before = layout === 'row' ? r.left + r.width / 2 < ex : layout === 'grid' ? (ey > r.bottom || (ey >= r.top && ex > r.left + r.width / 2)) : r.top + r.height / 2 < ey;
+      if (before) idx += 1;
     }
     return idx;
   }
@@ -91,7 +95,7 @@ export function createGestures(store, getVp) {
     const roots = store.selectedRoots().filter((id) => !store.elements.get(id).locked);
     if (!roots.length) return;
     const rows0 = roots.map((id) => ({ ...store.elements.get(id) }));
-    const inFlex = rows0.some((r) => r.parentId && store.elements.get(r.parentId)?.layout !== 'absolute');
+    const inFlex = rows0.some((r) => flowOf(r) !== 'absolute');
     const z = store.viewport.zoom; const start = { x: e.clientX, y: e.clientY }; let moved = false;
     track(e, getVp(), {
       onMove: (ev) => {
@@ -114,12 +118,12 @@ export function createGestures(store, getVp) {
         for (const r of rows0) {
           const cur = store.elements.get(r.id);
           const parentChanged = target && ((target.parentId ?? null) !== (r.parentId ?? null) || target.artboardId !== r.artboardId);
-          if (inFlex && !parentChanged) { ops.push({ op: 'element.move', id: r.id, index: flexIndex(r.parentId, r.id, ev.clientX, ev.clientY) }); continue; }
+          if (inFlex && !parentChanged) { ops.push({ op: 'element.move', id: r.id, index: flexIndex(r.parentId, r.id, ev.clientX, ev.clientY, r.artboardId) }); continue; }
           if (!parentChanged) { ops.push({ op: 'element.set', id: r.id, set: { x: cur.x, y: cur.y } }); continue; }
           const cNode = target.parentId ? nodeOf(target.parentId) : abNodeOf(target.artboardId); const me = nodeOf(r.id)?.getBoundingClientRect(); const c = cNode?.getBoundingClientRect();
           const set = me && c ? { x: round((me.left - c.left) / z), y: round((me.top - c.top) / z) } : { x: 0, y: 0 };
-          const intoFlex = target.parentId && store.elements.get(target.parentId)?.layout !== 'absolute';
-          ops.push({ op: 'element.move', id: r.id, artboardId: target.artboardId, parentId: target.parentId, ...(intoFlex ? { index: flexIndex(target.parentId, r.id, ev.clientX, ev.clientY) } : {}), set: intoFlex ? { x: 0, y: 0 } : set });
+          const intoFlex = target.parentId ? store.elements.get(target.parentId)?.layout !== 'absolute' : store.artboards.get(target.artboardId)?.layout === 'column';
+          ops.push({ op: 'element.move', id: r.id, artboardId: target.artboardId, parentId: target.parentId, ...(intoFlex ? { index: flexIndex(target.parentId, r.id, ev.clientX, ev.clientY, target.artboardId) } : {}), set: intoFlex ? { x: 0, y: 0 } : set });
         }
         // the pointer-up position is where the sent values must end up; put the originals back first so the server's inverse matches what it saw
         store.local(rows0.map((r) => ({ op: 'element.set', id: r.id, set: { x: r.x, y: r.y } })));

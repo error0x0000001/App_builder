@@ -1,4 +1,4 @@
-import { PRESET_SIZES, resolveColor } from '@app/shared';
+import { BREAKPOINTS, PRESET_SIZES, RESPONSIVE_KEYS, atBreakpoint, resolveColor } from '@app/shared';
 import { Button } from '../../components/ui/Button.jsx';
 import { ColorPicker } from '../../components/ui/ColorPicker.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
@@ -6,7 +6,7 @@ import { Input } from '../../components/ui/Input.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Textarea } from '../../components/ui/Textarea.jsx';
-import { useArtboardIndex, useProject, useSelection, useTokenList, useVersion } from './store.js';
+import { useArtboardIndex, useBreakpoint, useProject, useSelection, useTokenList, useVersion } from './store.js';
 
 const Section = ({ title, children, action }) => (
   <section className="space-y-3 border-b border-line px-4 py-4 last:border-b-0">
@@ -20,7 +20,7 @@ const clamp = (n, min, max) => Math.min(max ?? Infinity, Math.max(min ?? -Infini
 /** A number: shown as typed, committed on Enter or when leaving the field; bounds come from the server's catalogue. */
 function NumberField({ label, value, spec, onCommit, scale = 1, suffix }) {
   const shown = value === undefined ? '' : String(Math.round(value * scale * 100) / 100);
-  const commit = (raw) => { if (raw === '' || raw === shown) return; const n = Number(raw); if (!Number.isFinite(n)) return; onCommit(clamp(n / scale, spec.min, spec.max)); };
+  const commit = (raw) => { if (raw === shown) return; if (raw === '') { if (spec.nullable) onCommit(null); return; } const n = Number(raw); if (!Number.isFinite(n)) return; onCommit(clamp(n / scale, spec.min, spec.max)); };
   return <Input key={shown} label={label} inputMode="decimal" defaultValue={shown} placeholder={value === undefined ? 'Mixed' : undefined} suffix={suffix ?? (spec.unit ? <span className="text-xs text-muted">{spec.unit}</span> : null)}
     onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = shown; e.target.blur(); } }} />;
 }
@@ -42,7 +42,7 @@ function ColorField({ label, value, nullable, tokens, onCommit }) {
 function Field({ name, spec, rows, store, meta, tokens, index }) {
   const value = same(rows, name);
   const ids = rows.map((r) => r.id);
-  const set = (v) => store.set(ids, { [name]: v });
+  const set = (v) => store.setProps(ids, { [name]: v });
   switch (spec.control) {
     case 'number': return <NumberField label={spec.label} value={value} spec={spec} onCommit={set} />;
     case 'range': return <NumberField label={`${spec.label} %`} value={value} spec={{ min: 0, max: 1 }} scale={100} onCommit={set} />;
@@ -52,32 +52,44 @@ function Field({ name, spec, rows, store, meta, tokens, index }) {
     case 'artboard': return <Select label={spec.label} options={[{ value: '', label: 'Nothing' }, ...index.filter((a) => !rows.some((r) => r.artboardId === a.id)).map((a) => ({ value: a.id, label: a.title }))]} value={value ?? ''} onChange={(v) => set(v || null)} />;
     case 'text': return name === 'text'
       ? <Textarea key={String(value)} label={spec.label} rows={3} defaultValue={value ?? ''} placeholder={value === undefined ? 'Mixed' : undefined} maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && set(e.target.value)} />
-      : <Input key={String(value)} label={spec.label} defaultValue={value ?? ''} placeholder={name === 'src' ? 'https://…' : undefined} maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && set(e.target.value || (name === 'src' ? null : ''))} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
+      : <Input key={String(value)} label={spec.label} defaultValue={value ?? ''} placeholder={name === 'src' ? 'https://…' : undefined} maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && set(e.target.value || (spec.nullable || name === 'src' ? null : ''))} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
     default: return null;
   }
 }
 
-const HALF = new Set(['x', 'y', 'w', 'h', 'rotation', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'gap', 'padding', 'strokeWidth', 'radius', 'textAlign', 'alignItems', 'justify', 'layout', 'fontFamily', 'shadow']);
+const HALF = new Set(['x', 'y', 'w', 'h', 'rotation', 'widthMode', 'heightMode', 'maxWidth', 'columns', 'wrap', 'angle', 'tag', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'gap', 'padding', 'strokeWidth', 'radius', 'textAlign', 'alignItems', 'justify', 'layout', 'fontFamily', 'shadow']);
 
-function ElementProps({ store, meta, rows }) {
-  const tokens = useTokenList(store); const index = useArtboardIndex(store);
+function ElementProps({ store, meta, rows: base }) {
+  const tokens = useTokenList(store); const index = useArtboardIndex(store); const bp = useBreakpoint(store);
+  const rows = base.map((r) => ({ ...atBreakpoint(r, bp), id: r.id, responsive: r.responsive })); // what the viewer sees at this breakpoint
   const kinds = [...new Set(rows.map((r) => r.kind))];
   const allowed = kinds.map((k) => new Set(meta.kinds.find((x) => x.id === k).props)).reduce((a, b) => new Set([...a].filter((x) => b.has(x))));
   const first = meta.kinds.find((x) => x.id === kinds[0]);
-  const hasLayout = rows.every((r) => r.layout && r.layout !== 'absolute' && r.kind === 'frame');
+  const frames = rows.every((r) => r.kind === 'frame');
+  const hasLayout = frames && rows.every((r) => r.layout && r.layout !== 'absolute');
+  const isGrid = frames && rows.every((r) => r.layout === 'grid');
+  const overridden = bp !== 'desktop' ? [...new Set(base.flatMap((r) => Object.keys(r.responsive?.[bp] ?? {})))] : [];
+  const hide = (p, g) => (g === 'layout' && !frames) || (['gap', 'alignItems', 'justify', 'wrap'].includes(p) && !hasLayout) || (p === 'padding' && !hasLayout && !rows.every((r) => r.kind === 'button')) || (p === 'columns' && !isGrid) || (['x', 'y', 'rotation'].includes(p) && rows.every((r) => store.elements.get(r.id)?.parentId ? store.elements.get(store.elements.get(r.id).parentId).layout !== 'absolute' : store.artboards.get(store.elements.get(r.id)?.artboardId)?.layout === 'column'));
   return (
     <>
       <Section title={kinds.length === 1 ? first.label : `${rows.length} elements`} action={<span className="text-xs text-muted">{rows.length === 1 ? rows[0].name || '' : ''}</span>}>
         <Input key={rows.map((r) => r.name).join('|')} label="Name" defaultValue={rows.length === 1 ? rows[0].name : ''} placeholder={rows.length > 1 ? 'Several' : first.label} maxLength={80} onBlur={(e) => e.target.value.trim() !== (rows.length === 1 ? rows[0].name : '') && store.set(rows.map((r) => r.id), { name: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+        {bp !== 'desktop' && (
+          <div className="rounded-lg bg-accent-soft p-3 text-xs text-ink">
+            <p className="font-semibold">Editing {BREAKPOINTS[bp].label.toLowerCase()}</p>
+            <p className="mt-0.5 text-muted">Layout, size, spacing and text size you change here apply from {BREAKPOINTS[bp].max}px down. {overridden.length ? `Changed here: ${overridden.join(', ')}.` : 'Nothing changed yet.'}</p>
+            {overridden.length > 0 && <Button className="mt-2" size="sm" variant="neutral" onClick={() => store.clearOverrides(rows.map((r) => r.id))}>Reset to {bp === 'mobile' ? 'tablet' : 'desktop'}</Button>}
+          </div>
+        )}
       </Section>
       {meta.groups.map((g) => {
-        const names = Object.keys(meta.props).filter((p) => meta.props[p].group === g.id && allowed.has(p) && !(g.id === 'layout' && !rows.every((r) => r.kind === 'frame')) && !(['gap', 'padding', 'alignItems', 'justify'].includes(p) && !hasLayout));
+        const names = Object.keys(meta.props).filter((p) => meta.props[p].group === g.id && allowed.has(p) && !hide(p, g.id));
         if (!names.length) return null;
         return (
           <Section key={g.id} title={g.label}>
-            {g.id === 'geometry' && rows.every((r) => !r.locked) && <div className="flex flex-wrap gap-1.5">{['left', 'center', 'right', 'top', 'middle', 'bottom'].map((a) => <Button key={a} size="sm" variant="neutral" onClick={() => store.align(a)}>{a[0].toUpperCase() + a.slice(1)}</Button>)}</div>}
+            {g.id === 'geometry' && bp === 'desktop' && rows.every((r) => !r.locked) && <div className="flex flex-wrap gap-1.5">{['left', 'center', 'right', 'top', 'middle', 'bottom'].map((a) => <Button key={a} size="sm" variant="neutral" onClick={() => store.align(a)}>{a[0].toUpperCase() + a.slice(1)}</Button>)}</div>}
             <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-              {names.map((n) => <div key={n} className={HALF.has(n) ? '' : 'col-span-2'}><Field name={n} spec={meta.props[n]} rows={rows} store={store} meta={meta} tokens={tokens} index={index} /></div>)}
+              {names.map((n) => <div key={n} className={`${HALF.has(n) ? '' : 'col-span-2'} ${bp !== 'desktop' && RESPONSIVE_KEYS.includes(n) ? '' : ''}`}><Field name={n} spec={meta.props[n]} rows={rows} store={store} meta={meta} tokens={tokens} index={index} /></div>)}
             </div>
           </Section>
         );
@@ -94,6 +106,7 @@ function ArtboardProps({ store, meta, rows }) {
     <>
       <Section title="Artboard" action={<Button size="sm" variant="ghost" onClick={() => store.remove(ids)}><Icon name="trash" className="size-4" />Delete</Button>}>
         <Input key={rows.map((r) => r.title).join('|')} label="Name" defaultValue={rows.length === 1 ? rows[0].title : ''} placeholder="Several" maxLength={80} onBlur={(e) => e.target.value.trim() && rows.length === 1 && e.target.value.trim() !== rows[0].title && set({ title: e.target.value.trim() })} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+        <Select label="Type" options={[{ value: 'absolute', label: 'Fixed canvas' }, { value: 'column', label: 'Website page (flows)' }]} value={same(rows, 'layout') ?? 'absolute'} onChange={(v) => set({ layout: v, heightMode: v === 'column' ? 'hug' : 'fixed' })} />
         <Select label="Size" placeholder="Custom" options={PRESET_SIZES.map((p) => ({ value: p.id, label: `${p.label} · ${p.w}×${p.h}` }))} value={preset?.id ?? ''} onChange={(v) => { const p = PRESET_SIZES.find((x) => x.id === v); if (p) set({ w: p.w, h: p.h }); }} />
         <div className="grid grid-cols-2 gap-3">
           {['x', 'y'].map((n) => <NumberField key={n} label={n.toUpperCase()} value={same(rows, n)} spec={{ ...meta.props[n] }} onCommit={(v) => set({ [n]: v })} />)}

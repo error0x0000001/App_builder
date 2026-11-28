@@ -24,7 +24,8 @@ export function Overlay({ store, gestures, getVp }) {
     const g = guides.map((l) => { const n = l.parentId ? gestures.nodeOf(l.parentId) : gestures.abNodeOf(l.artboardId); if (!n) return null; const r = n.getBoundingClientRect(); return l.axis === 'x' ? { axis: 'x', at: r.left - vr.left + l.pos * z, from: r.top - vr.top, len: r.height } : { axis: 'y', at: r.top - vr.top + l.pos * z, from: r.left - vr.left, len: r.width }; }).filter(Boolean);
     setBoxes({ sel, guides: g });
   }, [version, selection, guides, store, gestures, getVp]);
-  const single = boxes.sel.length === 1 && !boxes.sel[0].locked && !store.editingId && store.tool === 'select';
+  const flowPage = boxes.sel.length === 1 && store.artboards.get(boxes.sel[0].id)?.layout === 'column';
+  const single = boxes.sel.length === 1 && !boxes.sel[0].locked && !flowPage && !store.editingId && store.tool === 'select';
   const line = single && store.elements.get(boxes.sel[0].id)?.kind === 'line';
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">

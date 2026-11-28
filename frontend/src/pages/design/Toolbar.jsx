@@ -10,12 +10,16 @@ import { MenuChoice, RoundButton, RoundMenu } from '../../components/ui/RoundMen
 import { Select } from '../../components/ui/Select.jsx';
 import { Tooltip as Tip } from '../../components/ui/Tooltip.jsx';
 import { cn } from '../../lib/cn.js';
-import { useHistory, usePages, useProject, useSelection, useStatus, useTool, useViewport } from './store.js';
+import { BREAKPOINTS } from '@app/shared';
+import { PageSettingsDialog, PublishDialog, slugify } from './Publish.jsx';
+import { PRESETS } from './presets.js';
+import { useBreakpoint, useHistory, usePages, useProject, useSelection, useStatus, useTool, useViewport } from './store.js';
 
 const Tooltip = ({ content, children }) => <Tip label={content}>{children}</Tip>;
 const TOOLS = [['select', 'cursor', 'Move', 'V'], ['frame', 'layers', 'Frame / artboard', 'F'], ['rect', 'square', 'Rectangle', 'R'], ['ellipse', 'circle', 'Ellipse', 'O'], ['text', 'type', 'Text', 'T'], ['line', 'minus', 'Line', 'L'], ['image', 'image', 'Image', 'I'], ['button', 'check-square', 'Button', 'B']];
 
 export function Toolbar({ store, onPreview }) {
+  const [publishing, setPublishing] = useState(false); const bp = useBreakpoint(store);
   const project = useProject(store); const tool = useTool(store); const history = useHistory(store); const status = useStatus(store); const vp = useViewport(store); const selection = useSelection(store);
   const artboard = selection.map((id) => store.elements.get(id)?.artboardId ?? (store.artboards.has(id) ? id : null)).find(Boolean) ?? null;
   return (
@@ -26,6 +30,11 @@ export function Toolbar({ store, onPreview }) {
       <span className={cn('text-xs', status.state === 'error' ? 'text-danger' : 'text-muted')} role="status">{status.state === 'saving' ? 'Saving…' : status.state === 'error' ? status.error : 'Saved'}</span>
       <div className="mx-auto flex items-center gap-1" role="toolbar" aria-label="Tools">
         {TOOLS.map(([id, icon, label, key]) => <Tooltip key={id} content={`${label} (${key})`}><RoundButton icon={icon} label={label} size="md" active={tool === id} onClick={() => store.setTool(id)} /></Tooltip>)}
+        <RoundMenu icon="plus" label="Insert a section, grid, heading, navigation…" size="md" align="start">
+          {PRESETS.map((p) => <MenuChoice key={p.id} onSelect={() => store.insertPreset(p.id)}>{p.label}</MenuChoice>)}
+        </RoundMenu>
+        <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
+        {[['desktop', 'monitor'], ['tablet', 'tablet'], ['mobile', 'phone']].map(([id, icon]) => <Tooltip key={id} content={`${BREAKPOINTS[id].label}${BREAKPOINTS[id].max ? ` (up to ${BREAKPOINTS[id].max}px)` : ''}`}><RoundButton icon={icon} label={`Edit ${BREAKPOINTS[id].label.toLowerCase()}`} size="md" active={bp === id} onClick={() => store.setBreakpoint(id)} /></Tooltip>)}
       </div>
       <div className="flex items-center gap-1.5">
         <Tooltip content="Undo (⌘Z)"><RoundButton icon="undo" label="Undo" disabled={!history.canUndo} className="disabled:opacity-40" onClick={() => store.undo()} /></Tooltip>
@@ -39,26 +48,31 @@ export function Toolbar({ store, onPreview }) {
           <MenuChoice onSelect={() => window.open(designApi.exportUrl(project.id, { artboard: artboard ?? undefined, download: true }), '_blank')}>{artboard ? 'This artboard as HTML' : 'All artboards as HTML'}</MenuChoice>
           {artboard && <MenuChoice onSelect={() => window.open(designApi.exportUrl(project.id, { download: true }), '_blank')}>All artboards as HTML</MenuChoice>}
         </RoundMenu>
-        <Button size="sm" onClick={() => onPreview(artboard)}><Icon name="play" className="size-4" />Preview</Button>
+        <Button size="sm" variant="neutral" onClick={() => onPreview(artboard)}><Icon name="play" className="size-4" />Preview</Button>
+        <Button size="sm" onClick={() => setPublishing(true)}><Icon name="site-globe" className="size-4" />{project.siteSlug ? 'Published' : 'Publish'}</Button>
       </div>
+      {publishing && <PublishDialog store={store} project={project} onClose={() => setPublishing(false)} />}
     </div>
   );
 }
 
 /** Pages of the design: a switcher with add, rename and delete. */
 export function PageSwitcher({ store }) {
-  const pages = usePages(store); const [prompt, setPrompt] = useState(null); const [confirm, setConfirm] = useState(false);
+  const pages = usePages(store); const [prompt, setPrompt] = useState(null); const [confirm, setConfirm] = useState(false); const [settings, setSettings] = useState(false);
   const current = pages.find((p) => p.id === store.pageId) ?? pages[0];
   return (
     <div className="flex items-end gap-2 border-b border-line p-3">
       <div className="min-w-0 flex-1"><Select aria-label="Page" options={pages.map((p) => ({ value: p.id, label: p.name }))} value={current?.id ?? ''} onChange={(id) => store.switchPage(id)} /></div>
       <RoundMenu icon="more-horizontal" label="Page options" align="start">
         <MenuChoice onSelect={() => setPrompt('add')}>Add a page</MenuChoice>
+        <MenuChoice onSelect={() => setPrompt('site')}>Add a website page</MenuChoice>
+        <MenuChoice onSelect={() => setSettings(true)}>Page settings…</MenuChoice>
         <MenuChoice onSelect={() => setPrompt('rename')}>Rename this page</MenuChoice>
         {pages.length > 1 && <MenuChoice onSelect={() => setConfirm(true)}>Delete this page</MenuChoice>}
       </RoundMenu>
-      <PromptDialog open={Boolean(prompt)} title={prompt === 'add' ? 'New page' : 'Rename page'} initial={prompt === 'rename' ? current?.name : ''} confirmLabel={prompt === 'add' ? 'Add page' : 'Save'} onClose={() => setPrompt(null)}
-        onSubmit={async (name) => { if (prompt === 'add') { const id = crypto.randomUUID(); await store.commit([{ op: 'page.add', id, name }]); await store.switchPage(id); } else store.commit([{ op: 'page.set', id: current.id, set: { name } }]); }} />
+      {settings && current && <PageSettingsDialog store={store} page={current} onClose={() => setSettings(false)} />}
+      <PromptDialog open={Boolean(prompt)} title={prompt === 'add' ? 'New page' : prompt === 'site' ? 'New website page' : 'Rename page'} initial={prompt === 'rename' ? current?.name : ''} confirmLabel={prompt === 'rename' ? 'Save' : 'Add page'} onClose={() => setPrompt(null)}
+        onSubmit={async (name) => { if (prompt === 'site') { const id = crypto.randomUUID(); const slug = slugify(name); const taken = pages.some((p) => p.slug === slug); await store.commit([{ op: 'page.add', id, name, slug: taken ? '' : slug }, { op: 'artboard.add', id: crypto.randomUUID(), pageId: id, title: name, layout: 'column', heightMode: 'hug', w: 1440, h: 900 }]); await store.switchPage(id); } else if (prompt === 'add') { const id = crypto.randomUUID(); await store.commit([{ op: 'page.add', id, name }]); await store.switchPage(id); } else store.commit([{ op: 'page.set', id: current.id, set: { name } }]); }} />
       <ConfirmDialog open={confirm} title="Delete this page?" description={`“${current?.name}” and everything on it will be removed. You can undo this.`} confirmLabel="Delete" danger onClose={() => setConfirm(false)}
         onConfirm={async () => { const next = pages.find((p) => p.id !== current.id); await store.commit([{ op: 'page.remove', id: current.id }]); await store.switchPage(next.id); }} />
     </div>

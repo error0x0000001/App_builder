@@ -1,0 +1,20 @@
+/**
+ * Ready-made pieces for building a page, as plain data: a tree of { kind, set, children }. Inserting one sends ordinary `element.add` operations —
+ * there is nothing special about a preset once it is on the page, and every value is editable (and changes per breakpoint like any other).
+ */
+const col = (set = {}) => ({ kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'hug', fill: null, stroke: null, strokeWidth: 0, radius: 0, ...set } });
+const text = (t, set = {}) => ({ kind: 'text', set: { text: t, widthMode: 'fill', heightMode: 'hug', ...set } });
+
+export const PRESETS = [
+  { id: 'section', label: 'Section', build: () => ({ ...col({ name: 'Section', tag: 'section', padding: 72, gap: 24, alignItems: 'center', responsive: { tablet: { padding: 48 }, mobile: { padding: 24 } } }), children: [] }) },
+  { id: 'container', label: 'Container (max 1120)', build: () => ({ ...col({ name: 'Container', maxWidth: 1120, gap: 24, alignItems: 'start' }), children: [] }) },
+  { id: 'row', label: 'Row', build: () => ({ ...col({ name: 'Row', layout: 'row', gap: 16, alignItems: 'center', wrap: true }), children: [] }) },
+  { id: 'grid2', label: '2 columns', build: () => ({ ...col({ name: '2 columns', layout: 'grid', columns: 2, gap: 24, responsive: { mobile: { columns: 1 } } }), children: [{ ...col({ padding: 24, gap: 8 }), children: [text('Title', { tag: 'h3', fontSize: 22, fontWeight: 600 }), text('Describe it in a sentence or two.', { color: 'token:muted' })] }, { ...col({ padding: 24, gap: 8 }), children: [text('Title', { tag: 'h3', fontSize: 22, fontWeight: 600 }), text('Describe it in a sentence or two.', { color: 'token:muted' })] }] }) },
+  { id: 'grid3', label: '3 columns', build: () => ({ ...col({ name: '3 columns', layout: 'grid', columns: 3, gap: 24, responsive: { tablet: { columns: 2 }, mobile: { columns: 1 } } }), children: [0, 1, 2].map(() => ({ ...col({ padding: 24, gap: 8, fill: 'token:canvas', radius: 16 }), children: [text('Feature', { tag: 'h3', fontSize: 20, fontWeight: 600 }), text('Describe it in a sentence or two.', { color: 'token:muted', lineHeight: 1.6 })] })) }) },
+  { id: 'heading', label: 'Heading', build: () => text('A clear headline', { name: 'Heading', tag: 'h2', fontSize: 40, fontWeight: 700, lineHeight: 1.15, letterSpacing: -0.5, responsive: { mobile: { fontSize: 28 } } }) },
+  { id: 'paragraph', label: 'Paragraph', build: () => text('Write a short paragraph that explains it.', { name: 'Paragraph', tag: 'p', fontSize: 18, lineHeight: 1.6, color: 'token:muted' }) },
+  { id: 'button', label: 'Button link', build: () => ({ kind: 'button', set: { name: 'Button', tag: 'a', href: '/', text: 'Get started', widthMode: 'hug', heightMode: 'hug', padding: 24, radius: 10, fontSize: 16, hoverFill: 'token:ink' } }) },
+  { id: 'image', label: 'Image', build: () => ({ kind: 'image', set: { name: 'Image', widthMode: 'fill', heightMode: 'fixed', h: 320, radius: 16 } }) },
+  { id: 'navbar', label: 'Navigation bar', build: () => ({ ...col({ name: 'Navigation', tag: 'header', layout: 'row', alignItems: 'center', justify: 'between', padding: 20, stroke: 'token:line', strokeWidth: 0 }), children: [text('Brand', { name: 'Brand', fontSize: 20, fontWeight: 700, widthMode: 'hug', tag: 'a', href: '/' }), { ...col({ name: 'Links', tag: 'nav', layout: 'row', gap: 24, alignItems: 'center', widthMode: 'hug', responsive: { mobile: { hidden: true } } }), children: ['Home', 'Pricing', 'About'].map((t) => text(t, { widthMode: 'hug', tag: 'a', href: `/${t === 'Home' ? '' : t.toLowerCase()}`, fontSize: 15, fontWeight: 500, color: 'token:muted', hoverColor: 'token:ink' })) }] }) },
+  { id: 'footer', label: 'Footer', build: () => ({ ...col({ name: 'Footer', tag: 'footer', layout: 'row', alignItems: 'center', justify: 'between', padding: 32, wrap: true, gap: 16, fill: 'token:canvas' }), children: [text('© Your company', { widthMode: 'hug', fontSize: 14, color: 'token:muted' }), text('Privacy · Terms', { widthMode: 'hug', fontSize: 14, color: 'token:muted' })] }) },
+];

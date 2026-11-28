@@ -20,13 +20,27 @@ export const SHADOWS = {
   md: '0 4px 8px -2px rgba(16,24,40,.12), 0 2px 4px -2px rgba(16,24,40,.06)',
   lg: '0 12px 16px -4px rgba(16,24,40,.14), 0 4px 6px -2px rgba(16,24,40,.06)',
 };
-export const LAYOUTS = ['absolute', 'row', 'column'];
+export const LAYOUTS = ['absolute', 'row', 'column', 'grid'];
+export const SIZE_MODES = ['fixed', 'fill', 'hug'];
+export const TAGS = ['auto', 'div', 'section', 'header', 'nav', 'main', 'footer', 'article', 'aside', 'ul', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'a', 'button'];
+/** Which HTML tags each kind may become ("auto" = the usual one). */
+export const KIND_TAGS = {
+  frame: ['auto', 'div', 'section', 'header', 'nav', 'main', 'footer', 'article', 'aside', 'ul', 'li', 'a'],
+  text: ['auto', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'li', 'a'],
+  button: ['auto', 'a', 'button'], image: ['auto'], rect: ['auto', 'div'], ellipse: ['auto', 'div'], line: ['auto', 'div'],
+};
+/** The widths a page is designed at; a smaller one inherits everything from the one above it until it says otherwise (desktop first, like CSS). */
+export const BREAKPOINTS = { desktop: { label: 'Desktop', width: 1440, max: null }, tablet: { label: 'Tablet', width: 820, max: 991 }, mobile: { label: 'Mobile', width: 390, max: 767 } };
+export const BREAKPOINT_IDS = Object.keys(BREAKPOINTS);
+/** The properties that can differ per breakpoint (a different layout, size, spacing, type size, visibility). */
+export const RESPONSIVE_KEYS = ['layout', 'gap', 'padding', 'alignItems', 'justify', 'wrap', 'columns', 'widthMode', 'heightMode', 'w', 'h', 'maxWidth', 'fontSize', 'lineHeight', 'letterSpacing', 'textAlign', 'radius', 'hidden', 'opacity', 'fill', 'color'];
 export const ALIGNS = ['start', 'center', 'end', 'stretch'];
 export const JUSTIFIES = ['start', 'center', 'end', 'between'];
 export const TEXT_ALIGNS = ['left', 'center', 'right'];
 export const PRESET_SIZES = [
   { id: 'desktop', label: 'Desktop', w: 1440, h: 900 }, { id: 'laptop', label: 'Laptop', w: 1280, h: 800 }, { id: 'tablet', label: 'Tablet', w: 820, h: 1180 },
   { id: 'phone', label: 'Phone', w: 390, h: 844 }, { id: 'square', label: 'Social square', w: 1080, h: 1080 }, { id: 'poster', label: 'Poster', w: 1080, h: 1520 },
+  { id: 'website', label: 'Website page', w: 1440, h: 900, layout: 'column' },
 ];
 
 /** Colours the first design starts with. A colour value on an element is either `#rrggbb[aa]` or `token:<key>`; changing a token restyles everything that uses it. */
@@ -69,31 +83,43 @@ export const PROPS = {
   padding: { label: 'Padding', control: 'number', min: 0, max: 2000, group: 'layout' },
   alignItems: { label: 'Align items', control: 'enum', options: ALIGNS, group: 'layout' },
   justify: { label: 'Distribute', control: 'enum', options: JUSTIFIES, group: 'layout' },
+  tag: { label: 'HTML tag', control: 'enum', options: TAGS, group: 'semantics' },
+  href: { label: 'Link to', control: 'text', nullable: true, max: 500, group: 'semantics' },
+  widthMode: { label: 'Width mode', control: 'enum', options: SIZE_MODES, group: 'geometry' },
+  heightMode: { label: 'Height mode', control: 'enum', options: SIZE_MODES, group: 'geometry' },
+  maxWidth: { label: 'Max width', control: 'number', nullable: true, min: 0, max: DESIGN_LIMITS.size, group: 'geometry' },
+  wrap: { label: 'Wrap', control: 'bool', group: 'layout' },
+  columns: { label: 'Columns', control: 'number', min: 1, max: 12, group: 'layout' },
+  fill2: { label: 'Gradient to', control: 'color', nullable: true, group: 'appearance' },
+  angle: { label: 'Gradient angle', control: 'number', min: 0, max: 360, unit: '°', group: 'appearance' },
+  bgSrc: { label: 'Background image', control: 'text', nullable: true, max: 500, group: 'appearance' },
+  hoverFill: { label: 'Fill on hover', control: 'color', nullable: true, group: 'appearance' },
+  hoverColor: { label: 'Text on hover', control: 'color', nullable: true, group: 'typography' },
   src: { label: 'Image address', control: 'text', max: 500, group: 'image' },
   alt: { label: 'Description', control: 'text', max: 200, group: 'image' },
   linkTo: { label: 'Opens artboard', control: 'artboard', nullable: true, group: 'prototype' },
 };
-export const GROUPS = [{ id: 'geometry', label: 'Position and size' }, { id: 'typography', label: 'Text' }, { id: 'layout', label: 'Auto layout' }, { id: 'appearance', label: 'Appearance' }, { id: 'image', label: 'Image' }, { id: 'prototype', label: 'Prototype' }];
+export const GROUPS = [{ id: 'semantics', label: 'Element and link' }, { id: 'geometry', label: 'Position and size' }, { id: 'typography', label: 'Text' }, { id: 'layout', label: 'Auto layout' }, { id: 'appearance', label: 'Appearance' }, { id: 'image', label: 'Image' }, { id: 'prototype', label: 'Prototype' }];
 
-const G = ['x', 'y', 'w', 'h', 'rotation'];
-const T = ['text', 'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'textAlign', 'color'];
+const G = ['x', 'y', 'w', 'h', 'rotation', 'widthMode', 'heightMode', 'maxWidth'];
+const T = ['text', 'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'textAlign', 'color', 'hoverColor'];
 export const ELEMENT_KINDS = {
-  frame: { label: 'Frame', icon: 'layers', container: true, key: 'F', props: [...G, 'layout', 'gap', 'padding', 'alignItems', 'justify', 'fill', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'clip', 'linkTo'], defaults: { w: 320, h: 200, fill: 'token:surface', stroke: 'token:line', strokeWidth: 1, radius: 12, name: 'Frame' } },
-  rect: { label: 'Rectangle', icon: 'square', key: 'R', props: [...G, 'fill', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'linkTo'], defaults: { w: 160, h: 100, fill: 'token:brand', radius: 8, name: 'Rectangle' } },
-  ellipse: { label: 'Ellipse', icon: 'circle', key: 'O', props: [...G, 'fill', 'stroke', 'strokeWidth', 'shadow', 'opacity', 'linkTo'], defaults: { w: 120, h: 120, fill: 'token:brand-soft', stroke: 'token:brand', strokeWidth: 2, name: 'Ellipse' } },
-  text: { label: 'Text', icon: 'type', key: 'T', props: [...G, ...T, 'opacity', 'linkTo'], defaults: { w: 200, h: 28, text: 'Text', fontSize: 16, color: 'token:ink', name: 'Text' } },
-  line: { label: 'Line', icon: 'minus', key: 'L', props: ['x', 'y', 'w', 'rotation', 'stroke', 'strokeWidth', 'opacity'], defaults: { w: 160, h: 0, stroke: 'token:ink', strokeWidth: 2, name: 'Line' } },
-  image: { label: 'Image', icon: 'image', key: 'I', props: [...G, 'src', 'alt', 'radius', 'shadow', 'opacity', 'linkTo'], defaults: { w: 240, h: 160, radius: 8, name: 'Image' } },
-  button: { label: 'Button', icon: 'check-square', key: 'B', props: [...G, 'text', 'fontSize', 'fontWeight', 'fontFamily', 'color', 'fill', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'linkTo'], defaults: { w: 132, h: 40, text: 'Button', fontSize: 14, fontWeight: 600, color: '#ffffff', fill: 'token:brand', radius: 8, name: 'Button' } },
+  frame: { label: 'Frame', icon: 'layers', container: true, key: 'F', props: [...G, 'tag', 'href', 'layout', 'columns', 'wrap', 'gap', 'padding', 'alignItems', 'justify', 'fill', 'fill2', 'angle', 'bgSrc', 'hoverFill', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'clip', 'linkTo'], defaults: { w: 320, h: 200, fill: 'token:surface', stroke: 'token:line', strokeWidth: 1, radius: 12, name: 'Frame' } },
+  rect: { label: 'Rectangle', icon: 'square', key: 'R', props: [...G, 'fill', 'fill2', 'angle', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'href', 'linkTo'], defaults: { w: 160, h: 100, fill: 'token:brand', radius: 8, name: 'Rectangle' } },
+  ellipse: { label: 'Ellipse', icon: 'circle', key: 'O', props: [...G, 'fill', 'fill2', 'angle', 'stroke', 'strokeWidth', 'shadow', 'opacity', 'href', 'linkTo'], defaults: { w: 120, h: 120, fill: 'token:brand-soft', stroke: 'token:brand', strokeWidth: 2, name: 'Ellipse' } },
+  text: { label: 'Text', icon: 'type', key: 'T', props: [...G, 'tag', 'href', ...T, 'opacity', 'linkTo'], defaults: { w: 200, h: 28, text: 'Text', fontSize: 16, color: 'token:ink', name: 'Text' } },
+  line: { label: 'Line', icon: 'minus', key: 'L', props: ['x', 'y', 'w', 'widthMode', 'rotation', 'stroke', 'strokeWidth', 'opacity'], defaults: { w: 160, h: 0, stroke: 'token:ink', strokeWidth: 2, name: 'Line' } },
+  image: { label: 'Image', icon: 'image', key: 'I', props: [...G, 'href', 'src', 'alt', 'radius', 'shadow', 'opacity', 'linkTo'], defaults: { w: 240, h: 160, radius: 8, name: 'Image' } },
+  button: { label: 'Button', icon: 'check-square', key: 'B', props: [...G, 'tag', 'href', 'text', 'fontSize', 'fontWeight', 'fontFamily', 'color', 'hoverColor', 'padding', 'fill', 'hoverFill', 'stroke', 'strokeWidth', 'radius', 'shadow', 'opacity', 'linkTo'], defaults: { w: 132, h: 40, text: 'Button', fontSize: 14, fontWeight: 600, color: '#ffffff', fill: 'token:brand', radius: 8, name: 'Button' } },
 };
 export const ELEMENT_KIND_IDS = Object.keys(ELEMENT_KINDS);
 
 /** The row an element has when nothing else is said — one place for every default (the database columns repeat these as defaults). */
-export const ELEMENT_BASE = { x: 0, y: 0, w: 100, h: 100, rotation: 0, opacity: 1, hidden: false, locked: false, fill: null, stroke: null, strokeWidth: 0, radius: 0, shadow: 'none', clip: false, text: '', fontSize: 16, fontWeight: 400, fontFamily: 'sans', lineHeight: 1.3, letterSpacing: 0, textAlign: 'left', color: 'token:ink', layout: 'absolute', gap: 0, padding: 0, alignItems: 'start', justify: 'start', src: null, alt: '', linkTo: null, name: '' };
+export const ELEMENT_BASE = { x: 0, y: 0, w: 100, h: 100, rotation: 0, opacity: 1, hidden: false, locked: false, fill: null, stroke: null, strokeWidth: 0, radius: 0, shadow: 'none', clip: false, text: '', fontSize: 16, fontWeight: 400, fontFamily: 'sans', lineHeight: 1.3, letterSpacing: 0, textAlign: 'left', color: 'token:ink', layout: 'absolute', gap: 0, padding: 0, alignItems: 'start', justify: 'start', src: null, alt: '', linkTo: null, name: '', tag: 'auto', href: null, widthMode: 'fixed', heightMode: 'fixed', maxWidth: null, wrap: false, columns: 3, fill2: null, angle: 180, bgSrc: null, hoverFill: null, hoverColor: null, responsive: {} };
 export const elementDefaults = (kind, over = {}) => ({ ...ELEMENT_BASE, ...(ELEMENT_KINDS[kind]?.defaults ?? {}), ...over });
 const ROW_KEYS = new Set(['id', 'artboardId', 'parentId', 'kind', 'sortOrder']);
 /** A document sends each element without the values that equal the column defaults (ELEMENT_BASE); `expandElement` puts them back. About a third of the bytes. */
-export const sparseElement = (row) => Object.fromEntries(Object.entries(row).filter(([k, v]) => ROW_KEYS.has(k) || v !== ELEMENT_BASE[k]));
+export const sparseElement = (row) => Object.fromEntries(Object.entries(row).filter(([k, v]) => ROW_KEYS.has(k) || (k === 'responsive' ? Object.keys(v ?? {}).length > 0 : v !== ELEMENT_BASE[k])));
 export const expandElement = (row) => ({ ...ELEMENT_BASE, ...row });
 
 // ------------------------------------------------------------------------------------------------------------ validation
@@ -103,6 +129,7 @@ const color = z.string().refine(isDesignColor, 'Use #rrggbb or a colour token');
 const safeSrc = z.string().max(500).refine((v) => v === '' || /^https:\/\/[^\s]+$/i.test(v) || /^\/(?!\/)[^\s]*$/.test(v), 'Use an https:// address or a path on this site');
 const uuid = z.string().uuid();
 const nameStr = z.string().trim().max(80);
+const safeHref = z.string().max(500).refine((v) => /^(https?:\/\/[^\s]+|mailto:[^\s]+|tel:[^\s]+|#[A-Za-z0-9_-]*|\/[A-Za-z0-9_\-/]*)$/.test(v), 'Use a page like /pricing, an https:// address, mailto:, tel: or #section');
 
 const fieldSchemas = {
   x: num(-DESIGN_LIMITS.coord, DESIGN_LIMITS.coord), y: num(-DESIGN_LIMITS.coord, DESIGN_LIMITS.coord), w: num(0, DESIGN_LIMITS.size), h: num(0, DESIGN_LIMITS.size),
@@ -110,20 +137,25 @@ const fieldSchemas = {
   shadow: z.enum(Object.keys(SHADOWS)), clip: z.boolean(), text: z.string().max(DESIGN_LIMITS.textLength), fontSize: num(1, 800), fontWeight: z.number().int().min(100).max(900),
   fontFamily: z.enum(Object.keys(FONT_FAMILIES)), lineHeight: num(0.5, 4), letterSpacing: num(-20, 100), textAlign: z.enum(TEXT_ALIGNS), color,
   layout: z.enum(LAYOUTS), gap: num(0, 2000), padding: num(0, 2000), alignItems: z.enum(ALIGNS), justify: z.enum(JUSTIFIES), src: safeSrc.nullable(), alt: z.string().max(200), linkTo: uuid.nullable(), name: nameStr,
+  tag: z.enum(TAGS), href: safeHref.nullable(), widthMode: z.enum(SIZE_MODES), heightMode: z.enum(SIZE_MODES), maxWidth: num(0, DESIGN_LIMITS.size).nullable(), wrap: z.boolean(), columns: z.number().int().min(1).max(12),
+  fill2: color.nullable(), angle: num(0, 360), bgSrc: safeSrc.nullable(), hoverFill: color.nullable(), hoverColor: color.nullable(),
 };
+const responsiveSchema = z.object({ tablet: z.object(Object.fromEntries(RESPONSIVE_KEYS.map((k) => [k, fieldSchemas[k]]))).partial().strict().optional(), mobile: z.object(Object.fromEntries(RESPONSIVE_KEYS.map((k) => [k, fieldSchemas[k]]))).partial().strict().optional() }).strict();
+fieldSchemas.responsive = responsiveSchema;
 export const ELEMENT_FIELDS = Object.keys(fieldSchemas);
 export const elementSetSchema = z.object(fieldSchemas).partial().strict();
-export const artboardSetSchema = z.object({ title: nameStr.min(1), x: fieldSchemas.x, y: fieldSchemas.y, w: num(40, DESIGN_LIMITS.size), h: num(40, DESIGN_LIMITS.size), fill: color, radius: num(0, 200), hidden: z.boolean(), locked: z.boolean(), expand: z.enum(['fixed', 'fill']) }).partial().strict();
-export const pageSetSchema = z.object({ name: nameStr.min(1) }).strict();
+export const artboardSetSchema = z.object({ title: nameStr.min(1), x: fieldSchemas.x, y: fieldSchemas.y, w: num(40, DESIGN_LIMITS.size), h: num(40, DESIGN_LIMITS.size), fill: color, radius: num(0, 200), hidden: z.boolean(), locked: z.boolean(), expand: z.enum(['fixed', 'fill']), layout: z.enum(['absolute', 'column']), heightMode: z.enum(['fixed', 'hug']) }).partial().strict();
+const slugStr = z.string().regex(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$|^$/, 'Use lower-case letters, numbers and dashes (empty = the home page)');
+export const pageSetSchema = z.object({ name: nameStr.min(1), slug: slugStr, seoTitle: z.string().trim().max(120), seoDescription: z.string().trim().max(300) }).partial().strict();
 export const tokenSchema = z.object({ key: z.string().regex(/^[a-z0-9-]{1,30}$/), label: nameStr.min(1), value: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use #rrggbb') }).strict();
 
 const rowSchema = z.object({ id: uuid }).passthrough();
 /** The operations the editor sends. Every edit — a drag, a typed value, undo — is one batch of these. */
 export const designOpSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('page.add'), id: uuid.optional(), name: nameStr.min(1) }).strict(),
+  z.object({ op: z.literal('page.add'), id: uuid.optional(), name: nameStr.min(1), slug: slugStr.optional(), seoTitle: z.string().trim().max(120).optional(), seoDescription: z.string().trim().max(300).optional() }).strict(),
   z.object({ op: z.literal('page.set'), id: uuid, set: pageSetSchema }).strict(),
   z.object({ op: z.literal('page.remove'), id: uuid }).strict(),
-  z.object({ op: z.literal('artboard.add'), id: uuid.optional(), pageId: uuid, title: nameStr.min(1).optional(), x: fieldSchemas.x.optional(), y: fieldSchemas.y.optional(), w: num(40, DESIGN_LIMITS.size).optional(), h: num(40, DESIGN_LIMITS.size).optional(), fill: color.optional() }).strict(),
+  z.object({ op: z.literal('artboard.add'), id: uuid.optional(), pageId: uuid, title: nameStr.min(1).optional(), x: fieldSchemas.x.optional(), y: fieldSchemas.y.optional(), w: num(40, DESIGN_LIMITS.size).optional(), h: num(40, DESIGN_LIMITS.size).optional(), fill: color.optional(), layout: z.enum(['absolute', 'column']).optional(), heightMode: z.enum(['fixed', 'hug']).optional() }).strict(),
   z.object({ op: z.literal('artboard.set'), id: uuid, set: artboardSetSchema }).strict(),
   z.object({ op: z.literal('artboard.remove'), id: uuid }).strict(),
   z.object({ op: z.literal('artboard.order'), id: uuid, index: z.number().int().min(0).max(1000) }).strict(),
@@ -138,6 +170,7 @@ export const designOpSchema = z.discriminatedUnion('op', [
 ]);
 export const designBatchSchema = z.object({ baseRev: z.number().int().min(0).optional(), ops: z.array(designOpSchema).min(1).max(DESIGN_LIMITS.opsPerBatch) }).strict();
 export const designProjectBodySchema = z.object({ title: nameStr.min(1), description: z.string().trim().max(500).default(''), preset: z.enum(['none', ...PRESET_SIZES.map((p) => p.id)]).default('desktop') }).strict();
+export const siteBodySchema = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'Use 3–40 lower-case letters, numbers and dashes') }).strict();
 export const designProjectPatchSchema = z.object({ title: nameStr.min(1), description: z.string().trim().max(500) }).partial().strict();
 
 // ------------------------------------------------------------------------------------------------------------ rendering
@@ -146,37 +179,62 @@ const px = (n) => `${Math.round(n * 100) / 100}px`;
 const FLEX_ALIGN = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' };
 const FLEX_JUSTIFY = { start: 'flex-start', center: 'center', end: 'flex-end', between: 'space-between' };
 
+/** The element as it is at one breakpoint: the desktop values, then the tablet ones on top, then (for mobile) the mobile ones. */
+export function atBreakpoint(el, bp = 'desktop') {
+  const r = el.responsive; if (!r || bp === 'desktop') return el;
+  return { ...el, ...(r.tablet ?? {}), ...(bp === 'mobile' ? (r.mobile ?? {}) : {}) };
+}
+const paint = (el, c) => {
+  const base = el.fill ? c(el.fill) : undefined;
+  const layers = [];
+  if (el.bgSrc) layers.push(`url("${String(el.bgSrc).replace(/["\\()\s]/g, encodeURIComponent)}") center / cover no-repeat`);
+  if (el.fill && el.fill2) layers.push(`linear-gradient(${el.angle ?? 180}deg, ${c(el.fill)}, ${c(el.fill2)})`);
+  if (!layers.length) return base ? { background: base } : {};
+  return { background: [...layers, ...(base && !el.fill2 ? [base] : [])].join(', ') };
+};
+
 /**
- * CSS for one element as a style object (React uses it as is, the export turns it into text). `parentLayout` is the layout of the element's parent:
- * inside an auto-layout frame an element is a flex item, otherwise it sits at its x / y.
+ * CSS for one element as a style object (React uses it as is, the export turns it into text). `parentLayout` is the layout of the element's parent
+ * (absolute, row, column or grid): inside an auto-layout frame an element is a flex or grid item, otherwise it sits at its x / y. Width and height are
+ * fixed (px), fill (take the room) or hug (fit the content); `bp` picks the breakpoint whose overrides apply.
  */
-export function elementStyle(el, tokens, parentLayout = 'absolute') {
+export function elementStyle(el0, tokens, parentLayout = 'absolute', bp = 'desktop') {
+  const el = atBreakpoint(el0, bp);
   const c = (v) => resolveColor(v, tokens);
+  const flow = parentLayout !== 'absolute';
   const s = { boxSizing: 'border-box', margin: 0 };
-  if (parentLayout === 'absolute') { s.position = 'absolute'; s.left = px(el.x); s.top = px(el.y); } else { s.position = 'relative'; s.flexShrink = 0; }
-  s.width = px(el.w); s.height = el.kind === 'line' ? 0 : px(el.h);
+  if (!flow) { s.position = 'absolute'; s.left = px(el.x); s.top = px(el.y); } else s.position = 'relative';
+  const wm = el.widthMode ?? 'fixed'; const hm = el.heightMode ?? 'fixed';
+  if (wm === 'fixed') { s.width = px(el.w); if (flow) s.flexShrink = 0; }
+  else if (wm === 'hug') s.width = 'fit-content';
+  else if (parentLayout === 'row') { s.flex = '1 1 0'; s.minWidth = 0; } else if (parentLayout === 'grid') s.width = 'auto'; else s.width = '100%';
+  if (el.kind === 'line') s.height = 0;
+  else if (hm === 'fixed') { if (el.kind === 'text') s.minHeight = px(el.h); else s.height = px(el.h); }
+  else if (hm === 'hug') s.height = 'auto';
+  else if (parentLayout === 'column') { s.flex = '1 1 0'; s.minHeight = 0; } else if (parentLayout === 'row' || parentLayout === 'grid') s.alignSelf = 'stretch'; else s.height = '100%';
+  if (el.maxWidth != null) { s.maxWidth = px(el.maxWidth); if (flow && wm === 'fill' && parentLayout === 'column') s.marginInline = 'auto'; }
   if (el.rotation) s.transform = `rotate(${el.rotation}deg)`;
   if (el.opacity !== 1) s.opacity = el.opacity;
   if (el.shadow && el.shadow !== 'none') s.boxShadow = SHADOWS[el.shadow];
   const border = el.stroke && el.strokeWidth > 0 ? `${px(el.strokeWidth)} solid ${c(el.stroke)}` : undefined;
   switch (el.kind) {
     case 'frame':
-      if (el.fill) s.background = c(el.fill);
-      if (border) s.border = border;
+      Object.assign(s, paint(el, c)); if (border) s.border = border;
       s.borderRadius = px(el.radius);
       if (el.clip) s.overflow = 'hidden';
-      if (el.layout !== 'absolute') { Object.assign(s, { display: 'flex', flexDirection: el.layout, gap: px(el.gap), padding: px(el.padding), alignItems: FLEX_ALIGN[el.alignItems], justifyContent: FLEX_JUSTIFY[el.justify] }); }
+      if (el.layout === 'grid') Object.assign(s, { display: 'grid', gridTemplateColumns: `repeat(${el.columns}, minmax(0, 1fr))`, gap: px(el.gap), padding: px(el.padding), alignItems: FLEX_ALIGN[el.alignItems] });
+      else if (el.layout !== 'absolute') Object.assign(s, { display: 'flex', flexDirection: el.layout, gap: px(el.gap), padding: px(el.padding), alignItems: FLEX_ALIGN[el.alignItems], justifyContent: FLEX_JUSTIFY[el.justify], ...(el.wrap ? { flexWrap: 'wrap' } : {}) });
       break;
-    case 'rect': if (el.fill) s.background = c(el.fill); if (border) s.border = border; s.borderRadius = px(el.radius); break;
-    case 'ellipse': if (el.fill) s.background = c(el.fill); if (border) s.border = border; s.borderRadius = '50%'; break;
+    case 'rect': Object.assign(s, paint(el, c)); if (border) s.border = border; s.borderRadius = px(el.radius); break;
+    case 'ellipse': Object.assign(s, paint(el, c)); if (border) s.border = border; s.borderRadius = '50%'; break;
     case 'line': s.borderTop = `${px(Math.max(el.strokeWidth, 1))} solid ${c(el.stroke ?? 'token:ink')}`; break;
-    case 'image': s.borderRadius = px(el.radius); s.objectFit = 'cover'; if (!el.src) s.background = 'repeating-linear-gradient(135deg, #eaecf0 0 10px, #f2f4f7 10px 20px)'; break;
+    case 'image': s.borderRadius = px(el.radius); s.objectFit = 'cover'; if (hm !== 'fixed' && hm !== 'fill' && el.src) { s.height = 'auto'; } if (!el.src) s.background = 'repeating-linear-gradient(135deg, #eaecf0 0 10px, #f2f4f7 10px 20px)'; break;
     case 'text':
       Object.assign(s, { color: c(el.color), fontSize: px(el.fontSize), fontWeight: el.fontWeight, fontFamily: FONT_FAMILIES[el.fontFamily], lineHeight: el.lineHeight, letterSpacing: px(el.letterSpacing), textAlign: el.textAlign, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
-      s.height = 'auto'; s.minHeight = px(el.h);
+      if (hm !== 'fill') { s.height = 'auto'; if (hm === 'hug') delete s.minHeight; }
       break;
     case 'button':
-      Object.assign(s, { color: c(el.color), fontSize: px(el.fontSize), fontWeight: el.fontWeight, fontFamily: FONT_FAMILIES[el.fontFamily], display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', lineHeight: 1.2, borderRadius: px(el.radius), cursor: 'pointer' });
+      Object.assign(s, { color: c(el.color), fontSize: px(el.fontSize), fontWeight: el.fontWeight, fontFamily: FONT_FAMILIES[el.fontFamily], display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', lineHeight: 1.2, borderRadius: px(el.radius), cursor: 'pointer', ...(el.padding ? { padding: `${px(el.padding * 0.55)} ${px(el.padding)}` } : {}) });
       if (el.fill) s.background = c(el.fill);
       if (border) s.border = border;
       break;
@@ -184,7 +242,13 @@ export function elementStyle(el, tokens, parentLayout = 'absolute') {
   }
   return s;
 }
-export const artboardStyle = (ab, tokens) => ({ position: 'relative', width: px(ab.w), height: px(ab.h), background: resolveColor(ab.fill, tokens), borderRadius: px(ab.radius ?? 0), overflow: 'hidden' });
+export function artboardStyle(ab, tokens, bp = 'desktop') {
+  const page = ab.layout === 'column';
+  const s = { position: 'relative', width: px(page ? BREAKPOINTS[bp].width : ab.w), background: resolveColor(ab.fill, tokens), borderRadius: px(ab.radius ?? 0), overflow: 'hidden' };
+  if (page) Object.assign(s, { display: 'flex', flexDirection: 'column', minHeight: px(ab.h), height: ab.heightMode === 'hug' ? 'auto' : px(ab.h) });
+  else s.height = px(ab.h);
+  return s;
+}
 
 // ------------------------------------------------------------------------------------------------------------ HTML export
 
@@ -212,4 +276,63 @@ export function designToHtml({ title, tokens, artboards, elements }, onlyArtboar
   const shown = artboards.filter((a) => !a.hidden && (!onlyArtboardId || a.id === onlyArtboardId));
   const body = shown.map((ab) => `<section id="artboard-${esc(ab.id)}" aria-label="${esc(ab.title)}" style="${esc(cssText(artboardStyle(ab, tk)))};margin:0 auto 48px">${(byParent.get(`${ab.id}|`) ?? []).map((e) => inner(e, 'absolute')).join('')}</section>`).join('\n');
   return `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n<style>body{margin:0;padding:32px;background:${tk.get('canvas') ?? '#f9fafb'};font-family:${FONT_FAMILIES.sans}}section{max-width:100%}</style>\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+}
+
+
+// ------------------------------------------------------------------------------------------------------------ website export
+
+const BP_MEDIA = { tablet: '(max-width:991px)', mobile: '(max-width:767px)' };
+const DEFAULT_TAG = { frame: 'div', text: 'p', button: 'a', image: 'img', rect: 'div', ellipse: 'div', line: 'div' };
+const rule = (sel, style) => { const t = cssText(style); return t ? `${sel}{${t}}` : ''; };
+const diffStyle = (from, to) => { const out = {}; for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) if (from[k] !== to[k]) out[k] = to[k] ?? 'initial'; return out; };
+
+/** Where a link goes in the published site: `/pricing` → this site's page, everything else is left as written. */
+export function resolveHref(href, { base, slugs, preview }) {
+  if (!href) return null;
+  if (!href.startsWith('/')) return href;
+  const slug = href.replace(/^\/+|\/+$/g, '');
+  if (preview) return `#page-${slug || 'home'}`;
+  if (slug && !slugs.has(slug)) return `${base}/${slug}`;
+  return slug ? `${base}/${slug}` : `${base}/`;
+}
+
+/**
+ * One website page as a complete HTML document: semantic tags, one small class per element, and a stylesheet with the desktop rules and the tablet and
+ * mobile differences as media queries. Text is escaped, links and images were validated when they were saved, and there is no script at all.
+ */
+export function siteToHtml({ site, page, artboard, elements, tokens, pages, base, preview = false }) {
+  const tk = new Map(tokens.map((t) => [t.key, t.value]));
+  const slugs = new Set(pages.map((p) => p.slug).filter(Boolean));
+  const byParent = new Map();
+  for (const e of elements) { const k = e.parentId ?? ''; if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(e); }
+  for (const list of byParent.values()) list.sort((a, b) => a.sortOrder - b.sortOrder);
+  const css = { base: [], tablet: [], mobile: [] }; let n = 0;
+  const tagOf = (e) => { const t = e.tag && e.tag !== 'auto' ? e.tag : (e.kind === 'button' ? (e.href ? 'a' : 'button') : DEFAULT_TAG[e.kind]); return (KIND_TAGS[e.kind] ?? ['auto']).includes(t) || t === DEFAULT_TAG[e.kind] ? t : DEFAULT_TAG[e.kind]; };
+  const node = (e, parentLayout) => {
+    const d = atBreakpoint(e, 'desktop'); const tab = atBreakpoint(e, 'tablet'); const mob = atBreakpoint(e, 'mobile');
+    const hidden = (x) => (x.hidden ? { display: 'none' } : {});
+    const cls = `c${(n += 1).toString(36)}`;
+    const sd = { ...elementStyle(e, tk, parentLayout, 'desktop'), ...hidden(d) }; const st = { ...elementStyle(e, tk, parentLayout, 'tablet'), ...hidden(tab) }; const sm = { ...elementStyle(e, tk, parentLayout, 'mobile'), ...hidden(mob) };
+    css.base.push(rule(`.${cls}`, sd));
+    const hover = { ...(e.hoverFill ? { background: resolveColor(e.hoverFill, tk) } : {}), ...(e.hoverColor ? { color: resolveColor(e.hoverColor, tk) } : {}) };
+    if (Object.keys(hover).length) { css.base.push(rule(`.${cls}`, { transition: 'background-color .15s, color .15s, box-shadow .15s' })); css.base.push(rule(`a.${cls}:hover,button.${cls}:hover,.${cls}:hover`, hover)); }
+    const dt = diffStyle(sd, st); const dm = diffStyle(st, sm);
+    if (Object.keys(dt).length) css.tablet.push(rule(`.${cls}`, dt)); if (Object.keys(dm).length) css.mobile.push(rule(`.${cls}`, dm));
+    const tag = tagOf(e); const href = resolveHref(e.href, { base, slugs, preview });
+    const aria = e.name && e.kind === 'ellipse' ? ` aria-hidden="true"` : '';
+    const kids = (byParent.get(e.id) ?? []).map((k) => node(k, e.layout)).join('');
+    const link = tag === 'a' ? ` href="${esc(href ?? '#')}"` : '';
+    let html;
+    if (e.kind === 'image') html = e.src ? `<img class="${cls}" src="${esc(e.src)}" alt="${esc(e.alt)}" loading="lazy" decoding="async">` : `<div class="${cls}" role="img" aria-label="${esc(e.alt)}"></div>`;
+    else if (e.kind === 'text' || e.kind === 'button') html = `<${tag} class="${cls}"${link}${tag === 'button' ? ' type="button"' : ''}>${esc(e.text)}</${tag}>`;
+    else html = `<${tag} class="${cls}"${link}${aria}>${kids}</${tag}>`;
+    return href && tag !== 'a' && e.kind !== 'text' && e.kind !== 'button' ? `<a href="${esc(href)}" style="display:contents">${html}</a>` : html;
+  };
+  const body = (byParent.get('') ?? []).map((e) => node(e, 'column')).join('');
+  const bg = resolveColor(artboard.fill, tk);
+  const title = page.seoTitle || (page.slug ? `${page.name} — ${site.title}` : site.title);
+  const desc = page.seoDescription || site.description || '';
+  const sheet = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:${bg};font-family:${FONT_FAMILIES.sans};-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}.pg{display:flex;flex-direction:column;min-height:100vh;overflow-x:clip}${css.base.join('')}${css.tablet.length ? `@media ${BP_MEDIA.tablet}{${css.tablet.join('')}}` : ''}${css.mobile.length ? `@media ${BP_MEDIA.mobile}{${css.mobile.join('')}}` : ''}`;
+  const canonical = '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${desc ? `<meta name="description" content="${esc(desc)}">` : ''}<meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ''}<meta property="og:type" content="website"><meta name="theme-color" content="${esc(bg)}">${canonical}<style>${sheet}</style></head><body><div class="pg">${body}</div></body></html>`;
 }

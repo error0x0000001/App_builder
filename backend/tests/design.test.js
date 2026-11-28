@@ -199,3 +199,69 @@ describe('design performance', () => {
     assert.equal((await ops(c, p.id, Array.from({ length: 5 }, () => ({ op: 'element.add', artboardId: ab, kind: 'rect' })).concat(Array.from({ length: 2200 }, () => ({ op: 'element.add', artboardId: ab, kind: 'rect' })).slice(0, 0)))).status, 200);
   });
 });
+
+describe('websites: responsive pages, publishing and the public site', () => {
+  const pub = async (path, headers = {}) => fetch(`${new URL(server.base).origin}/s${path}`, { headers });
+  it('builds a responsive page, previews it, publishes it at /s/<slug>/ and serves it safely', async () => {
+    const c = await boss(); const p = await create(c, { title: 'Acme', preset: 'website' });
+    const d0 = await doc(c, p.id); const ab = d0.artboards[0];
+    assert.equal(ab.layout, 'column'); assert.equal(d0.pages[0].name, 'Home'); assert.equal(ab.heightMode, 'hug');
+    const hero = randomUUID(); const h1 = randomUUID(); const btn = randomUUID(); const grid = randomUUID(); const card = randomUUID(); const bad = randomUUID();
+    const r = await ops(c, p.id, [
+      { op: 'element.add', id: hero, artboardId: ab.id, kind: 'frame', set: { tag: 'section', layout: 'column', widthMode: 'fill', heightMode: 'hug', padding: 80, gap: 24, alignItems: 'center', fill: 'token:brand', fill2: 'token:info', angle: 135, responsive: { mobile: { padding: 20 }, tablet: { padding: 40 } } } },
+      { op: 'element.add', id: h1, artboardId: ab.id, parentId: hero, kind: 'text', set: { tag: 'h1', text: 'Hello <script>alert(1)</script>', fontSize: 56, color: '#ffffff', widthMode: 'fill', heightMode: 'hug', textAlign: 'center', responsive: { mobile: { fontSize: 30 } } } },
+      { op: 'element.add', id: btn, artboardId: ab.id, parentId: hero, kind: 'button', set: { text: 'Pricing', href: '/pricing', widthMode: 'hug', heightMode: 'hug', padding: 24, hoverFill: 'token:ink' } },
+      { op: 'element.add', id: grid, artboardId: ab.id, kind: 'frame', set: { layout: 'grid', columns: 3, widthMode: 'fill', heightMode: 'hug', gap: 16, responsive: { mobile: { columns: 1 } } } },
+      { op: 'element.add', id: card, artboardId: ab.id, parentId: grid, kind: 'frame', set: { widthMode: 'fill', heightMode: 'hug', padding: 20 } },
+    ]);
+    assert.equal(r.status, 200);
+    // validation of the new properties
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: card, set: { tag: 'h1' } }])).status, 400, 'a frame can’t be a heading');
+    assert.equal((await ops(c, p.id, [{ op: 'element.add', id: bad, artboardId: ab.id, kind: 'rect', set: { tag: 'section' } }])).status, 400);
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: btn, set: { href: 'javascript:alert(1)' } }])).status, 400, 'only safe links');
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: h1, set: { responsive: { mobile: { x: 5 } } } }])).status, 400, 'only breakpoint-able properties');
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: h1, set: { responsive: { mobile: { fill: 'token:nope' } } } }])).status, 400, 'tokens are checked inside overrides');
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: card, set: { layout: 'row' } }, { op: 'element.set', id: h1, set: { layout: 'row' } }])).status, 400, 'text can’t lay out content');
+    const dd = await doc(c, p.id); assert.deepEqual(dd.elements.find((e) => e.id === hero).responsive, { mobile: { padding: 20 }, tablet: { padding: 40 } });
+    // undo restores the overrides too
+    const edit = await ops(c, p.id, [{ op: 'element.set', id: hero, set: { responsive: { mobile: { padding: 8 } } } }]);
+    assert.equal((await ops(c, p.id, edit.body.inverse)).status, 200);
+    assert.deepEqual((await doc(c, p.id)).elements.find((e) => e.id === hero).responsive.tablet, { padding: 40 });
+    // preview (unpublished) is the same document with links that don't leave the frame
+    const prev = (await c.get(`${D}/projects/${p.id}/site-preview`)).body;
+    assert.ok(prev.html.includes('<h1') && prev.html.includes('<section') && prev.html.includes('@media (max-width:767px)') && prev.html.includes('@media (max-width:991px)'));
+    assert.ok(prev.html.includes('&lt;script&gt;') && !prev.html.includes('<script>'), 'text is escaped, there is no script');
+    assert.ok(prev.html.includes('grid-template-columns:repeat(3, minmax(0, 1fr))') && prev.html.includes('repeat(1, minmax(0, 1fr))'), 'the grid collapses on mobile');
+    assert.ok(prev.html.includes('linear-gradient(135deg') && prev.html.includes(':hover'));
+    // publishing
+    assert.equal((await c.post(`${D}/projects/${p.id}/publish`, { slug: 'api' })).status, 400, 'reserved address');
+    assert.equal((await c.post(`${D}/projects/${p.id}/publish`, { slug: 'Bad Slug' })).status, 400);
+    assert.equal((await pub('/acme-site/')).status, 404, 'not published yet');
+    const slug = `acme-${randomUUID().slice(0, 8)}`;
+    const out = await c.post(`${D}/projects/${p.id}/publish`, { slug });
+    assert.equal(out.status, 200); assert.equal(out.body.url, `/s/${slug}/`); assert.deepEqual(out.body.paths, ['/']);
+    const home = await pub(`/${slug}/`); const html = await home.text();
+    assert.equal(home.status, 200); assert.match(home.headers.get('content-type'), /text\/html/); assert.match(home.headers.get('content-security-policy'), /default-src 'none'/); assert.ok(!/script-src/.test(home.headers.get('content-security-policy')));
+    assert.ok(html.includes('<title>Acme</title>') && html.includes(`href="/s/${slug}/pricing"`), 'links to other pages become site links');
+    const again = await pub(`/${slug}`, { 'If-None-Match': home.headers.get('etag') }); assert.equal(again.status, 304);
+    assert.equal((await pub(`/${slug}/nope`)).status, 404);
+    assert.match(await (await pub(`/${slug}/robots.txt`)).text(), /Sitemap: .*\/s\/.*\/sitemap\.xml/);
+    assert.match(await (await pub(`/${slug}/sitemap.xml`)).text(), /<loc>.*\/s\/.*<\/loc>/);
+    // a second page with its own address and SEO fields
+    const page2 = randomUUID(); const ab2 = randomUUID();
+    assert.equal((await ops(c, p.id, [{ op: 'page.add', id: page2, name: 'Pricing', slug: 'pricing', seoTitle: 'Plans and pricing', seoDescription: 'Simple plans.' }, { op: 'artboard.add', id: ab2, pageId: page2, title: 'Pricing', layout: 'column', w: 1440, h: 900 }, { op: 'element.add', id: randomUUID(), artboardId: ab2, kind: 'text', set: { tag: 'h1', text: 'Pricing page', widthMode: 'fill', heightMode: 'hug' } }])).status, 200);
+    assert.equal((await ops(c, p.id, [{ op: 'page.add', name: 'Dup', slug: 'pricing' }])).status, 400, 'one page per address');
+    assert.equal((await c.post(`${D}/projects/${p.id}/publish`, { slug })).status, 200, 'publishing again replaces the pages');
+    const pr = await (await pub(`/${slug}/pricing`)).text(); assert.ok(pr.includes('Pricing page') && pr.includes('<title>Plans and pricing</title>') && pr.includes('content="Simple plans."'));
+    // another organisation can't take the address; the editor shows it; unpublish takes it offline
+    const other = await boss(); const op = await create(other, { title: 'Other', preset: 'website' });
+    assert.equal((await other.post(`${D}/projects/${op.id}/publish`, { slug })).status, 409);
+    assert.equal((await doc(c, p.id)).project.siteSlug, slug);
+    assert.equal((await c.delete(`${D}/projects/${p.id}/publish`)).status, 204);
+    assert.equal((await pub(`/${slug}/`)).status, 404);
+    assert.equal((await doc(c, p.id)).project.siteSlug, null);
+    // a design with only fixed artboards has nothing to publish
+    const poster = await create(c, { title: 'Poster', preset: 'poster' });
+    assert.equal((await c.post(`${D}/projects/${poster.id}/publish`, { slug: `poster-${randomUUID().slice(0, 6)}` })).status, 400);
+  });
+});

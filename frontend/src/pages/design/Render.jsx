@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
-import { artboardStyle, elementStyle } from '@app/shared';
-import { useAb, useEl, useKids } from './store.js';
+import { artboardStyle, atBreakpoint, elementStyle } from '@app/shared';
+import { useAb, useBreakpoint, useEl, useKids } from './store.js';
 
 /** In-place text editing: a plain contentEditable box (not a form control) that selects its text, commits on blur, cancels on Escape. */
 function Editable({ value, onCommit, onCancel }) {
@@ -26,11 +26,14 @@ function Editable({ value, onCommit, onCancel }) {
  * children only, so changing one element re-renders that element and nothing around it.
  */
 export const ElementView = memo(function ElementView({ store, id, tokens, parentLayout, preview, onLink }) {
-  const el = useEl(store, id);
+  const el0 = useEl(store, id);
+  const bp = useBreakpoint(store);
   const kids = useKids(store, `e:${id}`);
   const editing = useSyncExternalStore((cb) => store.on('editing', cb), () => store.editingId === id);
-  if (!el || el.hidden) return null;
-  const style = { ...elementStyle(el, tokens, parentLayout), ...(preview ? {} : { userSelect: 'none' }) };
+  if (!el0) return null;
+  const el = atBreakpoint(el0, bp);
+  if (el.hidden) return null;
+  const style = { ...elementStyle(el0, tokens, parentLayout, bp), ...(preview ? {} : { userSelect: 'none' }) };
   if (preview && el.linkTo) style.cursor = 'pointer';
   const common = { 'data-el-id': id, 'data-kind': el.kind, 'data-container': el.kind === 'frame' ? '1' : undefined, style, onClick: preview && el.linkTo ? (e) => { e.stopPropagation(); onLink?.(el.linkTo); } : undefined };
   if (el.kind === 'text' || el.kind === 'button') {
@@ -44,13 +47,15 @@ export const ElementView = memo(function ElementView({ store, id, tokens, parent
 /** One artboard: its title strip (the handle for moving it) and its frame, with the elements inside. Off-screen artboards skip layout and paint by themselves. */
 export const ArtboardView = memo(function ArtboardView({ store, id, tokens, preview, onLink }) {
   const ab = useAb(store, id);
+  const bp = useBreakpoint(store);
   const roots = useKids(store, `a:${id}`);
   if (!ab || ab.hidden) return null;
+  const page = ab.layout === 'column';
   return (
-    <div style={preview ? { position: 'relative', width: ab.w } : { position: 'absolute', left: ab.x, top: ab.y, width: ab.w }}>
+    <div style={preview ? { position: 'relative', width: ab.w } : { position: 'absolute', left: ab.x, top: ab.y, width: page ? undefined : ab.w }}>
       {!preview && <div data-ab-title={id} className="absolute -top-7 left-0 flex h-6 max-w-full cursor-grab items-center gap-1.5 truncate text-[13px] font-medium text-muted hover:text-ink" style={{ width: Math.max(ab.w, 120) }}>{ab.title}</div>}
-      <div data-ab-id={id} style={{ ...artboardStyle(ab, tokens), contentVisibility: preview ? 'visible' : 'auto', containIntrinsicSize: `${ab.w}px ${ab.h}px` }}>
-        {roots.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout="absolute" preview={preview} onLink={onLink} />)}
+      <div data-ab-id={id} style={{ ...artboardStyle(ab, tokens, bp), ...(page ? {} : { contentVisibility: preview ? 'visible' : 'auto', containIntrinsicSize: `${ab.w}px ${ab.h}px` }) }}>
+        {roots.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={page ? 'column' : 'absolute'} preview={preview} onLink={onLink} />)}
       </div>
     </div>
   );

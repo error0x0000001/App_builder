@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { brotliCompress, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   DEFAULT_TOKENS, DESIGN_LIMITS, ELEMENT_FIELDS, ELEMENT_KINDS, ELEMENT_KIND_IDS, FONT_FAMILIES, GROUPS, PRESET_SIZES, PROPS, SHADOWS,
-  artboardSetSchema, designToHtml, elementDefaults, elementSetSchema, isDesignColor, sparseElement,
+  KIND_TAGS, artboardSetSchema, designToHtml, elementDefaults, elementSetSchema, isDesignColor, siteToHtml, sparseElement,
 } from '@app/shared';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { pgArray } from '../../shared/db/helpers.js';
@@ -14,7 +15,8 @@ const compress = { br: promisify(brotliCompress), gzip: promisify(gzip) };
 const snake = (k) => k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 const camel = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()), v]));
 const col = (k) => sql.raw(`"${snake(k)}"`);
-const ARTBOARD_FIELDS = ['title', 'x', 'y', 'w', 'h', 'fill', 'radius', 'hidden', 'locked', 'expand'];
+const ARTBOARD_FIELDS = ['title', 'x', 'y', 'w', 'h', 'fill', 'radius', 'hidden', 'locked', 'expand', 'layout', 'heightMode'];
+const RESERVED = new Set(['api', 'app', 's', 'www', 'admin', 'static', 'assets', 'login', 'mail', 'help', 'status', 'support', 'docs', 'blog']);
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 const bad = (i, message) => new ValidationError({ [`ops.${i}`]: message }, message);
 
@@ -30,7 +32,7 @@ export const designMeta = () => ({
  * (a change makes a new key, nothing to invalidate) and answered with an ETag.
  */
 export class DesignService {
-  constructor({ db, repos }) { this.db = db; this.repos = repos; this.docs = new Map(); }
+  constructor({ db, repos }) { this.db = db; this.repos = repos; this.docs = new Map(); this.siteCache = new Map(); }
 
   async #rows(executor, query) { return (await executor.execute(query)).rows; }
   async #one(executor, query) { return (await this.#rows(executor, query))[0] ?? null; }
@@ -59,10 +61,10 @@ export class DesignService {
     const id = uuidv7(); const pageId = uuidv7();
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`insert into design_projects (id, tenant_id, workspace_id, title, description, created_by) values (${id}, ${ctx.tenantId}, ${ctx.workspaceId}, ${body.title}, ${body.description ?? ''}, ${ctx.userId})`);
-      await tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, sort_order) values (${pageId}, ${ctx.tenantId}, ${id}, 'Page 1', ${GAP})`);
+      await tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, sort_order) values (${pageId}, ${ctx.tenantId}, ${id}, ${body.preset === 'website' ? 'Home' : 'Page 1'}, ${GAP})`);
       for (const [i, t] of DEFAULT_TOKENS.entries()) await tx.execute(sql`insert into design_tokens (project_id, key, label, value, sort_order) values (${id}, ${t.key}, ${t.label}, ${t.value}, ${(i + 1) * 10})`);
       const preset = PRESET_SIZES.find((p) => p.id === body.preset);
-      if (preset) await tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, sort_order) values (${uuidv7()}, ${ctx.tenantId}, ${id}, ${pageId}, ${preset.label}, 0, 0, ${preset.w}, ${preset.h}, ${GAP})`);
+      if (preset) await tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, layout, height_mode, sort_order) values (${uuidv7()}, ${ctx.tenantId}, ${id}, ${pageId}, ${preset.layout ? 'Home' : preset.label}, 0, 0, ${preset.w}, ${preset.h}, ${preset.layout ?? 'absolute'}, ${preset.layout ? 'hug' : 'fixed'}, ${GAP})`);
     });
     await this.repos.auditLog.record(ctx.tenantId, ctx.userId, 'design', 'create', `Created the design ${body.title}`);
     return this.#project(ctx, id);
@@ -76,7 +78,11 @@ export class DesignService {
 
   async archive(ctx, id) {
     const p = await this.#project(ctx, id);
-    await this.db.execute(sql`update design_projects set archived_at = now() where id = ${p.id}`);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`delete from design_publications where project_id = ${p.id}`);
+      await tx.execute(sql`update design_projects set archived_at = now(), site_slug = null, published_rev = null, published_at = null where id = ${p.id}`);
+    });
+    this.siteCache.clear();
     this.#forget(id);
     await this.repos.auditLog.record(ctx.tenantId, ctx.userId, 'design', 'delete', `Deleted the design ${p.title}`);
   }
@@ -103,8 +109,8 @@ export class DesignService {
   /** Every row of a project (used by duplicate and export). */
   async #load(projectId, executor = this.db) {
     const [pages, artboards, elements, tokens] = await Promise.all([
-      this.#rows(executor, sql`select id, name, sort_order from design_pages where project_id = ${projectId} order by sort_order, id`),
-      this.#rows(executor, sql`select id, page_id, title, x, y, w, h, fill, radius, expand, hidden, locked, sort_order from design_artboards where project_id = ${projectId} order by sort_order, id`),
+      this.#rows(executor, sql`select id, name, slug, seo_title, seo_description, sort_order from design_pages where project_id = ${projectId} order by sort_order, id`),
+      this.#rows(executor, sql`select id, page_id, title, x, y, w, h, fill, radius, expand, layout, height_mode, hidden, locked, sort_order from design_artboards where project_id = ${projectId} order by sort_order, id`),
       this.#rows(executor, sql`select * from design_elements where project_id = ${projectId} order by sort_order, id`),
       this.#rows(executor, sql`select key, label, value, sort_order from design_tokens where project_id = ${projectId} order by sort_order, key`),
     ]);
@@ -115,24 +121,24 @@ export class DesignService {
   /** The document the editor opens: pages and tokens, plus the artboards and elements of one page. Cached per revision. */
   async document(ctx, id, pageId) {
     const p = await this.#project(ctx, id);
-    const key = `${p.id}:${p.rev}:${pageId ?? ''}`;
+    const key = `${p.id}:${p.rev}:${p.publishedRev ?? 0}:${pageId ?? ''}`;
     let hit = this.docs.get(key);
     if (!hit) {
       const [pages, tokens, index] = await Promise.all([
-        this.#rows(this.db, sql`select id, name, sort_order from design_pages where project_id = ${p.id} order by sort_order, id`),
+        this.#rows(this.db, sql`select id, name, slug, seo_title, seo_description, sort_order from design_pages where project_id = ${p.id} order by sort_order, id`),
         this.#rows(this.db, sql`select key, label, value, sort_order from design_tokens where project_id = ${p.id} order by sort_order, key`),
         this.#rows(this.db, sql`select id, title, page_id from design_artboards where project_id = ${p.id} order by sort_order, id`),
       ]);
       const page = pages.find((x) => x.id === pageId) ?? pages[0];
       const [artboards, elements] = await Promise.all([
-        this.#rows(this.db, sql`select id, page_id, title, x, y, w, h, fill, radius, expand, hidden, locked, sort_order from design_artboards where project_id = ${p.id} and page_id = ${page.id} order by sort_order, id`),
+        this.#rows(this.db, sql`select id, page_id, title, x, y, w, h, fill, radius, expand, layout, height_mode, hidden, locked, sort_order from design_artboards where project_id = ${p.id} and page_id = ${page.id} order by sort_order, id`),
         this.#rows(this.db, sql`select e.* from design_elements e join design_artboards a on a.id = e.artboard_id where e.project_id = ${p.id} and a.page_id = ${page.id} order by e.sort_order, e.id`),
       ]);
       const body = {
-        project: { id: p.id, title: p.title, description: p.description, rev: p.rev }, pageId: page.id, pages: pages.map(camel), tokens: tokens.map(camel), artboardIndex: index.map(camel),
+        project: { id: p.id, title: p.title, description: p.description, rev: p.rev, siteSlug: p.siteSlug ?? null, publishedAt: p.publishedAt ?? null, publishedRev: p.publishedRev == null ? null : Number(p.publishedRev) }, pageId: page.id, pages: pages.map(camel), tokens: tokens.map(camel), artboardIndex: index.map(camel),
         artboards: artboards.map(camel), elements: elements.map(({ tenant_id, project_id, ...r }) => sparseElement(camel(r))),
       };
-      hit = { body, etag: `W/"d${p.rev}-${page.id.slice(0, 8)}"` };
+      hit = { body, etag: `W/"d${p.rev}-${page.id.slice(0, 8)}-${p.publishedRev ?? 0}"` };
       this.docs.set(key, hit);
       if (this.docs.size > 150) this.docs.delete(this.docs.keys().next().value); // oldest revision first
     }
@@ -149,6 +155,74 @@ export class DesignService {
     return { title: p.title, html: designToHtml({ title: p.title, tokens: all.tokens, artboards: all.artboards, elements: all.elements }, artboardId) };
   }
 
+  // ------------------------------------------------------------------------------------------------------------- websites
+
+  /** The pages that make a site: every page that has a flow (website) artboard, with the address each one is served at. */
+  #sitePages(all) {
+    return all.pages.map((page) => {
+      const artboard = all.artboards.find((a) => a.pageId === page.id && a.layout === 'column');
+      return artboard ? { page, artboard, path: page.slug ? `/${page.slug}` : '/' } : null;
+    }).filter(Boolean);
+  }
+  #render(p, all, entry, { base, preview }) {
+    const pages = this.#sitePages(all).map((x) => x.page);
+    return siteToHtml({ site: { title: p.title, description: p.description }, page: entry.page, artboard: entry.artboard, elements: all.elements.filter((e) => e.artboardId === entry.artboard.id), tokens: all.tokens, pages, base, preview });
+  }
+
+  /** The current (unpublished) state of one page as the finished document — the editor shows it in a frame, at the width of each breakpoint. */
+  async sitePreview(ctx, id, pageId) {
+    const p = await this.#project(ctx, id);
+    const all = await this.#load(p.id);
+    const sites = this.#sitePages(all);
+    if (!sites.length) throw new ValidationError({ page: 'Add a website page first (an artboard with a flow layout)' });
+    const entry = sites.find((x) => x.page.id === pageId) ?? sites.find((x) => !x.page.slug) ?? sites[0];
+    return { html: this.#render(p, all, entry, { base: '', preview: true }), pages: sites.map((x) => ({ id: x.page.id, name: x.page.name, path: x.path })) };
+  }
+
+  /** Turns the design into a public site at /s/<slug>/: renders every page to a finished document and stores it. Visitors never touch the editor's data. */
+  async publish(ctx, id, { slug }) {
+    if (RESERVED.has(slug)) throw new ValidationError({ slug: 'That address is reserved' });
+    const p = await this.#project(ctx, id);
+    const all = await this.#load(p.id);
+    const sites = this.#sitePages(all);
+    if (!sites.length) throw new ValidationError({ slug: 'Add a website page first (an artboard with a flow layout)' });
+    if (!sites.some((x) => !x.page.slug)) throw new ValidationError({ slug: 'One page must be the home page: leave its address empty' });
+    const docs = sites.map((x) => { const html = this.#render(p, all, x, { base: `/s/${slug}`, preview: false }); return { path: x.path, title: x.page.seoTitle || x.page.name, html, etag: `"${createHash('sha1').update(html).digest('hex').slice(0, 20)}"` }; });
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`update design_projects set site_slug = ${slug}, published_rev = rev, published_at = now() where id = ${p.id}`).catch((e) => { if (e?.code === '23505' || e?.cause?.code === '23505') throw new ConflictError('That address is already taken'); throw e; });
+      await tx.execute(sql`delete from design_publications where project_id = ${p.id}`);
+      for (const d of docs) await tx.execute(sql`insert into design_publications (project_id, path, title, html, etag) values (${p.id}, ${d.path}, ${d.title}, ${d.html}, ${d.etag})`);
+    });
+    this.siteCache.clear();
+    await this.repos.auditLog.record(ctx.tenantId, ctx.userId, 'design', 'publish', `Published ${p.title} at /s/${slug}/`);
+    const fresh = await this.#project(ctx, id);
+    return { slug, url: `/s/${slug}/`, publishedAt: fresh.publishedAt, paths: docs.map((d) => d.path) };
+  }
+  async unpublish(ctx, id) {
+    const p = await this.#project(ctx, id);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`delete from design_publications where project_id = ${p.id}`);
+      await tx.execute(sql`update design_projects set site_slug = null, published_rev = null, published_at = null where id = ${p.id}`);
+    });
+    this.siteCache.clear();
+    await this.repos.auditLog.record(ctx.tenantId, ctx.userId, 'design', 'unpublish', `Took ${p.title} offline`);
+  }
+  /** A published page for the public route. Finished documents are cached in memory (a publish clears them). */
+  async publishedPage(slug, path) {
+    const key = `${slug}|${path}`;
+    let hit = this.siteCache.get(key);
+    if (hit === undefined) {
+      const r = await this.#one(this.db, sql`select pub.html, pub.etag from design_publications pub join design_projects p on p.id = pub.project_id where p.site_slug = ${slug} and pub.path = ${path} and p.archived_at is null`);
+      hit = r ? { html: r.html, etag: r.etag } : null;
+      this.siteCache.set(key, hit); if (this.siteCache.size > 500) this.siteCache.delete(this.siteCache.keys().next().value);
+    }
+    return hit;
+  }
+  async publishedPaths(slug) {
+    const rows = await this.#rows(this.db, sql`select pub.path from design_publications pub join design_projects p on p.id = pub.project_id where p.site_slug = ${slug} and p.archived_at is null order by pub.path`);
+    return rows.map((r) => r.path);
+  }
+
   // ------------------------------------------------------------------------------------------------------------- inserting rows
 
   /** Inserts whole rows (pages, artboards, elements, tokens) with their ids — used by restore (undo) and duplicate. Validates every row and parent chain. */
@@ -156,12 +230,12 @@ export class DesignService {
     const pages = payload.pages ?? []; const artboards = payload.artboards ?? []; const elements = payload.elements ?? []; const tokens = payload.tokens ?? [];
     const exists = async (table, ids) => { if (!ids.length) return new Set(); return new Set((await this.#rows(tx, sql`select id from ${sql.raw(table)} where id = any(${pgArray(ids, 'uuid')})`)).map((r) => r.id)); };
     for (const t of [['design_pages', pages], ['design_artboards', artboards], ['design_elements', elements]]) { const taken = await exists(t[0], t[1].map((r) => r.id)); if (taken.size) throw new ConflictError('Those items already exist'); }
-    for (const r of pages) await tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, sort_order) values (${r.id}, ${ctx.tenantId}, ${projectId}, ${String(r.name).slice(0, 80)}, ${Number(r.sortOrder) || 0})`);
+    for (const r of pages) await tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, slug, seo_title, seo_description, sort_order) values (${r.id}, ${ctx.tenantId}, ${projectId}, ${String(r.name).slice(0, 80)}, ${String(r.slug ?? '').slice(0, 40)}, ${String(r.seoTitle ?? '').slice(0, 120)}, ${String(r.seoDescription ?? '').slice(0, 300)}, ${Number(r.sortOrder) || 0})`);
     for (const r of artboards) {
       const set = artboardSetSchema.parse(pick(r, ARTBOARD_FIELDS));
-      const v = { title: 'Artboard', x: 0, y: 0, w: 1280, h: 800, fill: 'token:surface', radius: 0, expand: 'fixed', hidden: false, locked: false, ...set };
-      await tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, fill, radius, expand, hidden, locked, sort_order)
-        values (${r.id}, ${ctx.tenantId}, ${projectId}, ${r.pageId}, ${v.title}, ${v.x}, ${v.y}, ${v.w}, ${v.h}, ${v.fill}, ${v.radius}, ${v.expand}, ${v.hidden}, ${v.locked}, ${Number(r.sortOrder) || 0})`);
+      const v = { title: 'Artboard', x: 0, y: 0, w: 1280, h: 800, fill: 'token:surface', radius: 0, expand: 'fixed', layout: 'absolute', heightMode: 'fixed', hidden: false, locked: false, ...set };
+      await tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, fill, radius, expand, layout, height_mode, hidden, locked, sort_order)
+        values (${r.id}, ${ctx.tenantId}, ${projectId}, ${r.pageId}, ${v.title}, ${v.x}, ${v.y}, ${v.w}, ${v.h}, ${v.fill}, ${v.radius}, ${v.expand}, ${v.layout}, ${v.heightMode}, ${v.hidden}, ${v.locked}, ${Number(r.sortOrder) || 0})`);
     }
     // parents first
     const byId = new Map(elements.map((r) => [r.id, r]));
@@ -252,6 +326,7 @@ class Batch {
   async subtree(rootId) {
     return (await this.rows(sql`with recursive t as (select * from design_elements where id = ${rootId} and project_id = ${this.pid} union all select e.* from design_elements e join t on e.parent_id = t.id) select * from t`));
   }
+  static slugConflict(i) { return (e) => { if (e?.code === '23505' || e?.cause?.code === '23505') throw bad(i, 'Another page already uses that address'); throw e; }; }
   static #snapshot(r) { const { tenant_id, project_id, ...rest } = r; return camel(rest); }
 
   async step(i, op) {
@@ -290,14 +365,16 @@ class Batch {
     const n = (await this.one(sql`select count(*)::int as n, coalesce(max(sort_order), 0) as m from design_pages where project_id = ${this.pid}`));
     if (n.n >= DESIGN_LIMITS.pagesPerProject) throw bad(i, 'A design can have 30 pages at most');
     const id = op.id ?? uuidv7();
-    await this.tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, sort_order) values (${id}, ${this.ctx.tenantId}, ${this.pid}, ${op.name}, ${Number(n.m) + GAP})`);
+    await this.tx.execute(sql`insert into design_pages (id, tenant_id, project_id, name, slug, seo_title, seo_description, sort_order) values (${id}, ${this.ctx.tenantId}, ${this.pid}, ${op.name}, ${op.slug ?? ''}, ${op.seoTitle ?? ''}, ${op.seoDescription ?? ''}, ${Number(n.m) + GAP})`).catch(Batch.slugConflict(i));
     this.created.push(id); this.push({ op: 'page.remove', id });
   }
   async page_set(i, { id, set }) {
-    const old = await this.one(sql`select name from design_pages where id = ${id} and project_id = ${this.pid}`);
+    const old = await this.one(sql`select name, slug, seo_title, seo_description from design_pages where id = ${id} and project_id = ${this.pid}`);
     if (!old) throw bad(i, 'Page not found');
-    await this.tx.execute(sql`update design_pages set name = ${set.name} where id = ${id}`);
-    this.push({ op: 'page.set', id, set: { name: old.name } });
+    const was = { name: old.name, slug: old.slug, seoTitle: old.seo_title, seoDescription: old.seo_description };
+    const keys = Object.keys(set);
+    if (keys.length) await this.tx.execute(sql`update design_pages set ${sql.join(keys.map((k) => sql`${col(k)} = ${set[k]}`), sql`, `)} where id = ${id}`).catch(Batch.slugConflict(i));
+    this.push({ op: 'page.set', id, set: Object.fromEntries(keys.map((k) => [k, was[k]])) });
   }
   async page_remove(i, { id }) {
     await this.flush();
@@ -319,8 +396,8 @@ class Batch {
     if (n.n >= DESIGN_LIMITS.artboardsPerProject) throw bad(i, 'A design can have 80 artboards at most');
     await this.checkColors(i, { fill: op.fill }, ['fill']);
     const id = op.id ?? uuidv7();
-    await this.tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, fill, sort_order) values (${id}, ${this.ctx.tenantId}, ${this.pid}, ${op.pageId},
-      ${op.title ?? `Artboard ${n.n + 1}`}, ${op.x ?? 0}, ${op.y ?? 0}, ${op.w ?? 1280}, ${op.h ?? 800}, ${op.fill ?? 'token:surface'}, ${Number(n.m) + GAP})`);
+    await this.tx.execute(sql`insert into design_artboards (id, tenant_id, project_id, page_id, title, x, y, w, h, fill, layout, height_mode, sort_order) values (${id}, ${this.ctx.tenantId}, ${this.pid}, ${op.pageId},
+      ${op.title ?? `Artboard ${n.n + 1}`}, ${op.x ?? 0}, ${op.y ?? 0}, ${op.w ?? 1280}, ${op.h ?? 800}, ${op.fill ?? 'token:surface'}, ${op.layout ?? 'absolute'}, ${op.heightMode ?? (op.layout === 'column' ? 'hug' : 'fixed')}, ${Number(n.m) + GAP})`);
     this.created.push(id); this.push({ op: 'artboard.remove', id });
   }
   async artboard_set(i, { id, set }) {
@@ -350,9 +427,12 @@ class Batch {
 
   // ---- elements
   async #checkElementSet(i, kind, set) {
-    await this.checkColors(i, set, ['fill', 'stroke', 'color']);
+    await this.checkColors(i, set, ['fill', 'stroke', 'color', 'fill2', 'hoverFill', 'hoverColor']);
+    for (const r of Object.values(set.responsive ?? {})) await this.checkColors(i, r, ['fill', 'color']);
     await this.checkLink(i, set);
-    if (set.layout && set.layout !== 'absolute' && !ELEMENT_KINDS[kind].container) throw bad(i, 'Only a frame can lay out its content');
+    const lays = [set.layout, ...Object.values(set.responsive ?? {}).map((r) => r.layout)].filter((l) => l && l !== 'absolute');
+    if (lays.length && !ELEMENT_KINDS[kind].container) throw bad(i, 'Only a frame can lay out its content');
+    if (set.tag && !KIND_TAGS[kind].includes(set.tag)) throw bad(i, `A ${ELEMENT_KINDS[kind].label.toLowerCase()} can’t be a <${set.tag}>`);
   }
   async element_add(i, op) {
     const ab = await this.artboard(i, op.artboardId);
@@ -379,9 +459,8 @@ class Batch {
   async element_set(i, { id, set }) {
     const keys = Object.keys(set);
     if (!keys.length) { await this.element(i, id); return; }
-    await this.checkColors(i, set, ['fill', 'stroke', 'color']);
-    await this.checkLink(i, set);
-    if (set.layout && set.layout !== 'absolute') { const kind = (await this.parentInfo(i, id)).kind; if (!ELEMENT_KINDS[kind].container) throw bad(i, 'Only a frame can lay out its content'); }
+    if (set.layout || set.tag || set.responsive) await this.#checkElementSet(i, (await this.parentInfo(i, id)).kind, set);
+    else { await this.checkColors(i, set, ['fill', 'stroke', 'color', 'fill2', 'hoverFill', 'hoverColor']); await this.checkLink(i, set); }
     // one statement: the self-join sees the row as it was before the update, which is exactly what the inverse needs
     const old = await this.one(sql`update design_elements e set ${sql.join(keys.map((k) => sql`${col(k)} = ${set[k]}`), sql`, `)} from design_elements o where o.id = e.id and e.id = ${id} and e.project_id = ${this.pid} returning ${sql.join(keys.map((k) => sql`o.${col(k)} as ${col(k)}`), sql`, `)}`);
     if (!old) throw bad(i, 'Element not found');

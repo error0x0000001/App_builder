@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { elementDefaults, expandElement } from '@app/shared';
+import { RESPONSIVE_KEYS, elementDefaults, expandElement } from '@app/shared';
+import { PRESETS } from './presets.js';
 import { designApi } from '../../api/endpoints.js';
 
 const EMPTY = Object.freeze([]);
@@ -20,7 +21,7 @@ export class DesignStore {
     this.chain = Promise.resolve();
     this.pending = 0; this.status = { state: 'saved', error: null };
     this.undoStack = []; this.redoStack = []; this.history = { canUndo: false, canRedo: false };
-    this.selection = EMPTY; this.tool = 'select'; this.editingId = null; this.preview = null; this.guides = EMPTY; this.marquee = null;
+    this.breakpoint = 'desktop'; this.selection = EMPTY; this.tool = 'select'; this.editingId = null; this.preview = null; this.guides = EMPTY; this.marquee = null;
     this.transient = new Map(); this.view = new Map();
     this.viewport = { x: 80, y: 80, zoom: 1 }; this.size = { w: 1000, h: 700 };
     this.version = 0;
@@ -67,6 +68,7 @@ export class DesignStore {
     this.selection = next.length ? next : EMPTY; this.emit('sel'); this.bump();
   }
   toggle(id) { this.select(this.selection.includes(id) ? this.selection.filter((x) => x !== id) : [...this.selection, id]); }
+  setBreakpoint(bp) { if (this.breakpoint === bp) return; this.breakpoint = bp; this.emit('bp'); this.bump(); }
   setTool(t) { if (this.tool === t) return; this.tool = t; this.emit('tool'); }
   setEditing(id) { this.editingId = id; this.emit('editing'); }
   setPreview(v) { this.preview = v; this.emit('preview'); }
@@ -121,7 +123,7 @@ export class DesignStore {
         this.#insertKid(newKey, op.id, op.index); this.#renumber(newKey); if (oldKey !== newKey) this.#renumber(oldKey); break;
       }
       case 'artboard.add': {
-        const row = { id: op.id, pageId: op.pageId, title: op.title ?? `Artboard ${this.artboardIndex.length + 1}`, x: op.x ?? 0, y: op.y ?? 0, w: op.w ?? 1280, h: op.h ?? 800, fill: op.fill ?? 'token:surface', radius: 0, expand: 'fixed', hidden: false, locked: false, sortOrder: 0 };
+        const row = { id: op.id, pageId: op.pageId, title: op.title ?? `Artboard ${this.artboardIndex.length + 1}`, x: op.x ?? 0, y: op.y ?? 0, w: op.w ?? 1280, h: op.h ?? 800, fill: op.fill ?? 'token:surface', radius: 0, expand: 'fixed', layout: op.layout ?? 'absolute', heightMode: op.heightMode ?? (op.layout === 'column' ? 'hug' : 'fixed'), hidden: false, locked: false, sortOrder: 0 };
         this.artboardIndex = [...this.artboardIndex, { id: row.id, title: row.title, pageId: row.pageId }]; this.emit('index');
         if (op.pageId === this.pageId) { this.artboards.set(row.id, row); this.kids.set('page', [...(this.kids.get('page') ?? EMPTY), row.id]); this.emit('abs', `ab:${row.id}`); }
         break;
@@ -140,7 +142,7 @@ export class DesignStore {
         this.selection = this.selection.filter((s) => this.elements.has(s) || this.artboards.has(s)); this.emit('abs', `ab:${op.id}`, 'sel'); void a; break;
       }
       case 'artboard.order': { const list = (this.kids.get('page') ?? EMPTY).filter((x) => x !== op.id); list.splice(Math.min(op.index, list.length), 0, op.id); this.kids.set('page', list); this.emit('abs'); break; }
-      case 'page.add': this.pages = [...this.pages, { id: op.id, name: op.name, sortOrder: (this.pages.at(-1)?.sortOrder ?? 0) + GAP }]; this.emit('pages'); break;
+      case 'page.add': this.pages = [...this.pages, { id: op.id, name: op.name, slug: op.slug ?? '', seoTitle: op.seoTitle ?? '', seoDescription: op.seoDescription ?? '', sortOrder: (this.pages.at(-1)?.sortOrder ?? 0) + GAP }]; this.emit('pages'); break;
       case 'page.set': this.pages = this.pages.map((p) => (p.id === op.id ? { ...p, ...op.set } : p)); this.emit('pages'); break;
       case 'page.remove': this.pages = this.pages.filter((p) => p.id !== op.id); this.emit('pages'); break;
       case 'token.set': {
@@ -246,6 +248,37 @@ export class DesignStore {
     }
     if (out.length) { this.commit(out); this.select(picked); }
   }
+  /** Sets properties on the selection. On tablet or mobile, the ones that may differ per breakpoint are written to that breakpoint's overrides, not to the element. */
+  setProps(ids, part) {
+    const bp = this.breakpoint;
+    if (bp !== 'desktop' && Object.keys(part).every((k) => RESPONSIVE_KEYS.includes(k))) {
+      this.commit(ids.filter((id) => this.elements.has(id)).map((id) => { const cur = this.elements.get(id).responsive ?? {}; return { op: 'element.set', id, set: { responsive: { ...cur, [bp]: { ...(cur[bp] ?? {}), ...part } } } }; }));
+    } else this.set(ids, part);
+  }
+  clearOverrides(ids, keys) {
+    const bp = this.breakpoint;
+    this.commit(ids.filter((id) => this.elements.has(id)).map((id) => { const cur = this.elements.get(id).responsive ?? {}; const next = { ...(cur[bp] ?? {}) }; for (const k of keys ?? Object.keys(next)) delete next[k]; const r = { ...cur, [bp]: next }; if (!Object.keys(next).length) delete r[bp]; return { op: 'element.set', id, set: { responsive: r } }; }));
+  }
+  /** Puts a ready-made piece (section, grid, heading, navigation…) into the selected frame, after the selected element, or at the end of the page. */
+  insertPreset(id) {
+    const preset = PRESETS.find((x) => x.id === id); if (!preset) return;
+    const sel = this.selection[0]; let artboardId; let parentId = null; let index;
+    if (sel && this.elements.has(sel)) {
+      const el = this.elements.get(sel); artboardId = el.artboardId;
+      if (this.isContainer(el)) parentId = el.id; else { parentId = el.parentId; index = (this.kids.get(keyOf(artboardId, parentId)) ?? EMPTY).indexOf(sel) + 1; }
+    } else if (sel && this.artboards.has(sel)) artboardId = sel;
+    else artboardId = (this.kids.get('page') ?? EMPTY).find((a) => this.artboards.get(a)?.layout === 'column') ?? this.rootArtboard();
+    if (!artboardId) return;
+    const parentLayout = parentId ? this.elements.get(parentId).layout : (this.artboards.get(artboardId).layout === 'column' ? 'column' : 'absolute');
+    const ops = []; let rootId;
+    const walk = (node, parent, at, depth) => {
+      const nid = uid(); if (depth === 0) rootId = nid;
+      ops.push({ op: 'element.add', id: nid, artboardId, parentId: parent, kind: node.kind, set: { ...(depth === 0 && parentLayout === 'absolute' ? { x: 40, y: 40 } : {}), ...node.set }, ...(at === undefined ? {} : { index: at }) });
+      (node.children ?? []).forEach((c) => walk(c, nid, undefined, depth + 1));
+    };
+    walk(preset.build(), parentId, index, 0);
+    this.commit(ops); this.select([rootId]);
+  }
   /** Moves the selected elements one step (or to the end) in their parent's stacking order. */
   reorder(dir, toEnd = false) {
     const ops = [];
@@ -289,4 +322,5 @@ export const useMarquee = (store) => use(store, ['marquee'], () => store.marquee
 export const useDraft = (store) => use(store, ['draft'], () => store.draft ?? null);
 export const useVersion = (store) => use(store, ['ver'], () => store.version);
 export const useArtboardIndex = (store) => use(store, ['index', 'doc'], () => store.artboardIndex);
+export const useBreakpoint = (store) => use(store, ['bp'], () => store.breakpoint);
 export const useViewport = (store) => use(store, ['viewport'], () => store.viewport);
