@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { componentBodySchema, designBatchSchema, designProjectBodySchema, designProjectPatchSchema, siteBodySchema, uuidField } from '@app/shared';
 import { TooManyRequestsError } from '../../../shared/errors.js';
 import { designMeta } from '../../../modules/design/design.service.js';
+import { receiveUpload, tooLarge } from '../middleware/upload.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { requireActiveTenantRole } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
@@ -40,6 +41,11 @@ export function designRoutes({ tokens, membershipLookup, workspaces, design, cac
   router.post('/projects/:id/ops', member, limited('design-ops', 1200), validate({ params: id, body: designBatchSchema }), async (req, res) => res.json(await design.apply(ctx(req), req.params.id, req.valid.body)));
   router.post('/projects/:id/publish', member, limited('design-publish', 30), validate({ params: id, body: siteBodySchema }), async (req, res) => res.json(await design.publish(ctx(req), req.params.id, req.valid.body)));
   router.delete('/projects/:id/publish', member, validate({ params: id }), async (req, res) => { await design.unpublish(ctx(req), req.params.id); res.status(204).end(); });
+  router.get('/projects/:id/assets', validate({ params: id }), async (req, res) => res.json(await design.assets(ctx(req), req.params.id)));
+  router.post('/projects/:id/assets', member, limited('design-asset', 60), validate({ params: id }), async (req, res, next) => {
+    try { res.status(201).json({ asset: await receiveUpload(req, ({ stream, filename }) => design.uploadAsset(ctx(req), req.params.id, { filename, stream })).catch((e) => { throw tooLarge(e); }) }); } catch (error) { next(error); }
+  });
+  router.delete('/projects/:id/assets/:aid', member, validate({ params: id.extend({ aid: uuidField }) }), async (req, res) => { await design.removeAsset(ctx(req), req.params.id, req.params.aid); res.status(204).end(); });
   router.get('/projects/:id/components', validate({ params: id }), async (req, res) => res.json(await design.components(ctx(req), req.params.id)));
   router.post('/projects/:id/components', member, limited('design-component', 60), validate({ params: id, body: componentBodySchema }), async (req, res) => res.status(201).json({ component: await design.addComponent(ctx(req), req.params.id, req.valid.body) }));
   router.delete('/projects/:id/components/:cid', member, validate({ params: id.extend({ cid: uuidField }) }), async (req, res) => { await design.removeComponent(ctx(req), req.params.id, req.params.cid); res.status(204).end(); });

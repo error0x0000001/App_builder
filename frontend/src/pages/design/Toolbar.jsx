@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select.jsx';
 import { Tooltip as Tip } from '../../components/ui/Tooltip.jsx';
 import { cn } from '../../lib/cn.js';
 import { BREAKPOINTS } from '@app/shared';
+import { AssetsDialog } from './Assets.jsx';
 import { ComponentDialog, RemoveComponents } from './Components.jsx';
 import { PageSettingsDialog, PublishDialog, slugify } from './Publish.jsx';
 import { PRESETS } from './presets.js';
@@ -21,7 +22,7 @@ const TOOLS = [['select', 'cursor', 'Move', 'V'], ['frame', 'layers', 'Frame / a
 
 export function Toolbar({ store, onPreview }) {
   const [publishing, setPublishing] = useState(false); const bp = useBreakpoint(store);
-  const [comps, setComps] = useState([]); const [saving, setSaving] = useState(false); const [removing, setRemoving] = useState(false);
+  const [comps, setComps] = useState([]); const [saving, setSaving] = useState(false); const [files, setFiles] = useState(false); const [removing, setRemoving] = useState(false);
   const loadComps = () => designApi.components(store.projectId).then((r) => setComps(r.components)).catch(() => {});
   useEffect(() => { loadComps(); }, [store.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const project = useProject(store); const tool = useTool(store); const history = useHistory(store); const status = useStatus(store); const vp = useViewport(store); const selection = useSelection(store);
@@ -39,9 +40,11 @@ export function Toolbar({ store, onPreview }) {
           {comps.length > 0 && <div className="mx-2 mt-1 border-t border-line px-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">My components</div>}
           {comps.map((c) => <MenuChoice key={c.id} onSelect={() => store.insertTree(c.tree)}>{c.name}</MenuChoice>)}
           <div className="mx-2 mt-1 border-t border-line" />
+          <MenuChoice onSelect={() => setFiles(true)}>Images, videos and fonts…</MenuChoice>
           <MenuChoice onSelect={() => setSaving(true)}>Save selection as component…</MenuChoice>
           {comps.length > 0 && <MenuChoice onSelect={() => setRemoving(true)}>Delete a component…</MenuChoice>}
         </RoundMenu>
+        {files && <AssetsDialog store={store} onClose={() => setFiles(false)} />}
         {saving && <ComponentDialog store={store} onClose={(saved) => { setSaving(false); if (saved) loadComps(); }} />}
         {removing && <RemoveComponents comps={comps} store={store} onClose={() => { setRemoving(false); loadComps(); }} />}
         <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />

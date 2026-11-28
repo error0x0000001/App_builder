@@ -32,6 +32,8 @@ export function MotionSection({ store, rows }) {
         <div className="grid grid-cols-2 gap-3">
           <Select label="Starts" options={[{ value: 'scroll', label: 'When scrolled into view' }, { value: 'load', label: 'When the page loads' }]} value={enter.on} onChange={(v) => save({ ...m, enter: { ...enter, on: v } })} />
           <Select label="Easing" options={Object.keys(MOTION_EASINGS).map((k) => ({ value: k, label: k[0].toUpperCase() + k.slice(1) }))} value={enter.easing} onChange={(v) => save({ ...m, enter: { ...enter, easing: v } })} />
+          {rows[0]?.kind === 'text' && <Select label="Animate" options={[{ value: 'block', label: 'Whole block' }, { value: 'word', label: 'Word by word' }]} value={enter.by ?? 'block'} onChange={(v) => save({ ...m, enter: { ...enter, by: v === 'word' ? 'word' : undefined, wordDelay: v === 'word' ? enter.wordDelay ?? 60 : undefined } })} />}
+          {enter.by === 'word' && num('Word delay (ms)', enter.wordDelay ?? 60, (n) => save({ ...m, enter: { ...enter, wordDelay: Math.min(400, Math.max(10, Math.round(n))) } }))}
           {num('Duration (ms)', enter.duration, (n) => save({ ...m, enter: { ...enter, duration: Math.min(4000, Math.max(100, n)) } }))}
           {num('Delay (ms)', enter.delay, (n) => save({ ...m, enter: { ...enter, delay: Math.min(4000, Math.max(0, n)) } }))}
           {['up', 'down', 'left', 'right'].includes(enter.effect) && num('Distance (px)', enter.distance, (n) => save({ ...m, enter: { ...enter, distance: Math.min(400, Math.max(4, n)) } }))}
@@ -47,6 +49,8 @@ export function MotionSection({ store, rows }) {
       <Select label="Loop" placeholder="None" options={[{ value: '', label: 'None' }, ...opt(MOTION_LOOPS.filter((l) => l !== 'marquee' || isFrame), LOOP_LABEL)]} value={loop?.effect ?? ''} onChange={(v) => save({ ...m, loop: v ? { effect: v, duration: loop?.duration ?? (v === 'marquee' ? 20000 : 4000) } : undefined })} />
       {loop && num('Loop duration (ms)', loop.duration, (n) => save({ ...m, loop: { ...loop, duration: Math.min(120000, Math.max(400, n)) } }))}
       {num('Parallax (px of travel)', m.parallax ?? 0, (n) => save({ ...m, parallax: n ? Math.min(400, Math.max(-400, Math.round(n))) : undefined }))}
+      {isFrame && <Switch label="Pin while its content scrolls" description="Give it a tall height (Screen mode, e.g. 300) and put a sticky frame inside." checked={Boolean(m.pin)} onChange={(e) => save({ ...m, pin: e.target.checked || undefined })} />}
+      {one && rows[0].kind === 'frame' && <Switch label="Slide sideways inside a pinned section" description="For the strip of panels inside the sticky frame." checked={Boolean(m.hscroll)} onChange={(e) => save({ ...m, hscroll: e.target.checked || undefined })} />}
       <p className="text-xs text-muted">Preview the page to see it move. Visitors who ask their device for less motion see none.</p>
     </section>
   );

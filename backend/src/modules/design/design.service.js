@@ -8,6 +8,7 @@ import {
   KIND_TAGS, artboardSetSchema, designToHtml, elementDefaults, elementSetSchema, isDesignColor, siteToHtml, sparseElement,
 } from '@app/shared';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { ASSET_KINDS, ASSET_LIMITS, assetSignatureValid, assetUrl, peek, sniff } from './assets.js';
 import { pgArray } from '../../shared/db/helpers.js';
 
 const GAP = 1000;
@@ -32,7 +33,7 @@ export const designMeta = () => ({
  * (a change makes a new key, nothing to invalidate) and answered with an ETag.
  */
 export class DesignService {
-  constructor({ db, repos }) { this.db = db; this.repos = repos; this.docs = new Map(); this.siteCache = new Map(); }
+  constructor({ db, repos, storage, secret }) { this.db = db; this.repos = repos; this.storage = storage; this.secret = secret; this.docs = new Map(); this.siteCache = new Map(); }
 
   async #rows(executor, query) { return (await executor.execute(query)).rows; }
   async #one(executor, query) { return (await this.#rows(executor, query))[0] ?? null; }
@@ -115,7 +116,8 @@ export class DesignService {
       this.#rows(executor, sql`select key, label, value, sort_order from design_tokens where project_id = ${projectId} order by sort_order, key`),
     ]);
     const el = ({ tenant_id, project_id, ...r }) => camel(r);
-    return { pages: pages.map(camel), artboards: artboards.map(camel), elements: elements.map(el), tokens: tokens.map(camel) };
+    const assets = (await this.#rows(executor, sql`select id, kind, name, ext from design_assets where project_id = ${projectId}`)).map((a) => ({ ...a, url: assetUrl(this.secret, a) }));
+    return { pages: pages.map(camel), artboards: artboards.map(camel), elements: elements.map(el), tokens: tokens.map(camel), assets };
   }
 
   /** The document the editor opens: pages and tokens, plus the artboards and elements of one page. Cached per revision. */
@@ -166,7 +168,7 @@ export class DesignService {
   }
   #render(p, all, entry, { base, preview }) {
     const pages = this.#sitePages(all).map((x) => x.page);
-    return siteToHtml({ site: { title: p.title, description: p.description }, page: entry.page, artboard: entry.artboard, elements: all.elements.filter((e) => e.artboardId === entry.artboard.id), tokens: all.tokens, pages, base, preview });
+    return siteToHtml({ site: { title: p.title, description: p.description }, page: entry.page, artboard: entry.artboard, elements: all.elements.filter((e) => e.artboardId === entry.artboard.id), tokens: all.tokens, pages, base, preview, assets: all.assets });
   }
 
   /** The current (unpublished) state of one page as the finished document — the editor shows it in a frame, at the width of each breakpoint. */
@@ -198,6 +200,47 @@ export class DesignService {
     const fresh = await this.#project(ctx, id);
     return { slug, url: `/s/${slug}/`, publishedAt: fresh.publishedAt, paths: docs.map((d) => d.path) };
   }
+  // ------------------------------------------------------------------------------------------------------------- assets
+
+  /** The uploads of a design with their addresses (signed, so <img>, <video> and @font-face work without a token; the same address is used on the published site). */
+  async assets(ctx, id) {
+    const p = await this.#project(ctx, id);
+    const rows = await this.#rows(this.db, sql`select id, kind, name, ext, mime, size, created_at from design_assets where project_id = ${p.id} order by created_at desc limit 400`);
+    return { assets: rows.map((a) => ({ id: a.id, kind: a.kind, name: a.name, ext: a.ext, mime: a.mime, size: Number(a.size), createdAt: a.created_at, url: assetUrl(this.secret, a) })) };
+  }
+  async uploadAsset(ctx, id, { filename, stream }) {
+    const p = await this.#project(ctx, id);
+    const tot = await this.#one(this.db, sql`select count(*)::int as n, coalesce(sum(size), 0)::bigint as bytes from design_assets where project_id = ${p.id}`);
+    if (tot.n >= ASSET_LIMITS.perProject) { stream.resume(); throw new ValidationError({ file: `A design can hold ${ASSET_LIMITS.perProject} files` }); }
+    const { head, stream: body } = await peek(stream);
+    const type = sniff(head);
+    if (!type) { body.resume(); throw new ValidationError({ file: 'Use a PNG, JPG, WebP, GIF, AVIF or SVG image, an MP4 or WebM video, or a WOFF2, WOFF, TTF or OTF font' }); }
+    const max = ASSET_KINDS[type.kind].max;
+    if (Number(tot.bytes) + 1 > ASSET_LIMITS.bytesPerProject) { body.resume(); throw new ValidationError({ file: 'This design has used its storage' }); }
+    const aid = uuidv7(); const key = `design/${ctx.tenantId}/${p.id}/${aid}.${type.ext}`;
+    const stored = await this.storage.put(key, body, { maxBytes: max });
+    const name = String(filename || `file.${type.ext}`).replace(/[\u0000-\u001f/\\]+/g, '_').slice(0, 160);
+    await this.db.execute(sql`insert into design_assets (id, tenant_id, project_id, kind, name, mime, ext, size, checksum, storage_key, created_by) values (${aid}, ${ctx.tenantId}, ${p.id}, ${type.kind}, ${name}, ${type.mime}, ${type.ext}, ${stored.size}, ${stored.checksum}, ${key}, ${ctx.userId})`);
+    return { id: aid, kind: type.kind, name, ext: type.ext, mime: type.mime, size: stored.size, url: assetUrl(this.secret, { id: aid, name, ext: type.ext }) };
+  }
+  async removeAsset(ctx, id, assetId) {
+    const p = await this.#project(ctx, id);
+    const a = await this.#one(this.db, sql`select id, storage_key from design_assets where id = ${assetId} and project_id = ${p.id}`);
+    if (!a) throw new NotFoundError('File not found');
+    const ref = `asset:${a.id}`;
+    const used = await this.#one(this.db, sql`select count(*)::int as n from design_elements where project_id = ${p.id} and (src = ${ref} or bg_src = ${ref} or poster = ${ref} or font_family = ${ref})`);
+    if (used.n > 0) throw new ValidationError({ file: `It is used by ${used.n} element${used.n === 1 ? '' : 's'} — change them first` });
+    await this.db.execute(sql`delete from design_assets where id = ${a.id}`);
+    await this.storage.remove(a.storage_key);
+  }
+  /** For the public file route: the bytes of one asset, if the signature is right. */
+  async assetFile(assetId, signature) {
+    if (!assetSignatureValid(this.secret, assetId, signature)) return null;
+    const a = await this.#one(this.db, sql`select a.id, a.mime, a.ext, a.size, a.storage_key, a.name from design_assets a join design_projects p on p.id = a.project_id where a.id = ${assetId} and p.archived_at is null`);
+    return a ? { id: a.id, mime: a.mime, ext: a.ext, size: Number(a.size), key: a.storage_key, name: a.name } : null;
+  }
+  assetStream(file, range) { return this.storage.open(file.key, range); }
+
   async components(ctx, id) {
     const p = await this.#project(ctx, id);
     return { components: (await this.#rows(this.db, sql`select id, name, tree, created_at as "createdAt" from design_components where project_id = ${p.id} order by created_at desc limit 200`)) };

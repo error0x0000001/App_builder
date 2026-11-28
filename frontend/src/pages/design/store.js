@@ -26,6 +26,7 @@ export class DesignStore {
     this.viewport = { x: 80, y: 80, zoom: 1 }; this.size = { w: 1000, h: 700 };
     this.version = 0;
     this.elements = new Map(); this.artboards = new Map(); this.kids = new Map(); this.tokens = new Map(); this.tokenList = [];
+    this.assets = new Map(); this.assetList = []; this.assetsVersion = 0;
     this.pages = []; this.project = null; this.artboardIndex = []; this.pageId = null; this.rev = 0;
   }
 
@@ -33,6 +34,10 @@ export class DesignStore {
   on(key, cb) { let set = this.listeners.get(key); if (!set) this.listeners.set(key, (set = new Set())); set.add(cb); return () => set.delete(cb); }
   emit(...keys) { for (const k of keys) this.listeners.get(k)?.forEach((cb) => cb()); }
   bump() { this.version += 1; this.emit('ver'); }
+  /** Uploaded images, videos and fonts (their addresses are signed, so they work in <img>, <video> and @font-face). */
+  async loadAssets() {
+    try { const r = await designApi.assets(this.projectId); this.assetList = r.assets; this.assets = new Map(r.assets.map((a) => [a.id, a])); this.assetsVersion += 1; this.emit('assets'); } catch { /* the editor works without them */ }
+  }
 
   // ------------------------------------------------------------------------------------------------------------- loading
   /** Replaces everything with a document the server sent (open, switch page, recover). Keeps the selection that still exists. */
@@ -329,6 +334,7 @@ export const usePreview = (store) => use(store, ['preview'], () => store.preview
 export const useGuides = (store) => use(store, ['guides'], () => store.guides);
 export const useMarquee = (store) => use(store, ['marquee'], () => store.marquee);
 export const useDraft = (store) => use(store, ['draft'], () => store.draft ?? null);
+export const useAssets = (store) => use(store, ['assets'], () => store.assetsVersion);
 export const useVersion = (store) => use(store, ['ver'], () => store.version);
 export const useArtboardIndex = (store) => use(store, ['index', 'doc'], () => store.artboardIndex);
 export const useBreakpoint = (store) => use(store, ['bp'], () => store.breakpoint);

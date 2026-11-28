@@ -22,7 +22,7 @@ export default function DesignEditorPage() {
     let alive = true; setStore(null); setError(null);
     designApi.get(projectId).then((doc) => {
       if (!alive) return;
-      const s = new DesignStore(projectId, meta.data); s.load(doc); setStore(s);
+      const s = new DesignStore(projectId, meta.data); s.load(doc); s.loadAssets(); setStore(s);
       requestAnimationFrame(() => requestAnimationFrame(() => s.fit()));
     }).catch((e) => alive && setError(e));
     return () => { alive = false; };

@@ -296,3 +296,48 @@ describe('motion and components', () => {
   });
 });
 
+describe('assets: images, video and fonts', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+  const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(64, 2)]);
+  const WOFF2 = Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(64, 3)]);
+  it('stores uploads by what they are, serves them by signed link with ranges, and publishes pages that use them', async () => {
+    const c = await boss(); const p = await create(c, { title: 'Media', preset: 'website' }); const ab = (await doc(c, p.id)).artboards[0];
+    assert.equal((await c.upload(`${D}/projects/${p.id}/assets`, { filename: 'evil.png', content: '<script>alert(1)</script>', type: 'image/png' })).status, 400, 'the name and type claim mean nothing');
+    const img = (await c.upload(`${D}/projects/${p.id}/assets`, { filename: 'Hero Shot.png', content: PNG, type: 'application/octet-stream' })).body.asset;
+    assert.equal(img.kind, 'image'); assert.equal(img.ext, 'png'); assert.match(img.url, /^\/s\/_a\/[0-9a-f-]{36}\/[\w-]{24}\/Hero-Shot\.png$/);
+    const vid = (await c.upload(`${D}/projects/${p.id}/assets`, { filename: 'loop.mp4', content: MP4 })).body.asset; assert.equal(vid.kind, 'video');
+    const font = (await c.upload(`${D}/projects/${p.id}/assets`, { filename: 'Display.woff2', content: WOFF2 })).body.asset; assert.equal(font.kind, 'font');
+    assert.equal((await c.get(`${D}/projects/${p.id}/assets`)).body.assets.length, 3);
+    const origin = new URL(server.base).origin;
+    const got = await fetch(origin + img.url); assert.equal(got.status, 200); assert.equal(got.headers.get('content-type'), 'image/png'); assert.match(got.headers.get('cache-control'), /immutable/); assert.equal(got.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(Buffer.from(await got.arrayBuffer()).length, PNG.length);
+    const part = await fetch(origin + vid.url, { headers: { Range: 'bytes=0-9' } }); assert.equal(part.status, 206); assert.equal(Buffer.from(await part.arrayBuffer()).length, 10);
+    assert.equal((await fetch(origin + img.url.replace(/\/[\w-]{24}\//, '/AAAAAAAAAAAAAAAAAAAAAAAA/'))).status, 404, 'a wrong signature gets nothing');
+    const other = await boss(); assert.equal((await other.delete(`${D}/projects/${p.id}/assets/${img.id}`)).status, 404);
+    // use them
+    const a = randomUUID(); const v = randomUUID(); const t = randomUUID(); const bar = randomUUID(); const pin = randomUUID(); const track = randomUUID();
+    const r = await ops(c, p.id, [
+      { op: 'element.add', id: a, artboardId: ab.id, kind: 'image', set: { src: `asset:${img.id}`, widthMode: 'fill', heightMode: 'fixed', h: 300, alt: 'Hero' } },
+      { op: 'element.add', id: v, artboardId: ab.id, kind: 'video', set: { src: `asset:${vid.id}`, poster: `asset:${img.id}`, autoplay: true, widthMode: 'fill' } },
+      { op: 'element.add', id: t, artboardId: ab.id, kind: 'text', set: { text: 'Big words here', fontFamily: `asset:${font.id}`, widthMode: 'fill', heightMode: 'hug', motion: { enter: { effect: 'up', on: 'scroll', duration: 800, delay: 0, easing: 'smooth', distance: 40, by: 'word', wordDelay: 70 } } } },
+      { op: 'element.add', id: bar, artboardId: ab.id, kind: 'frame', set: { layout: 'row', widthMode: 'fill', heightMode: 'hug', sticky: true, menu: true, fill: 'token:ink', color: 'token:surface' } },
+      { op: 'element.add', id: pin, artboardId: ab.id, kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'screen', h: 300, motion: { pin: true } } },
+      { op: 'element.add', id: track, artboardId: ab.id, parentId: pin, kind: 'frame', set: { layout: 'row', widthMode: 'hug', heightMode: 'screen', h: 100, sticky: true, motion: { hscroll: true } } },
+    ]);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    for (const bad of [{ src: 'asset:nope' }, { fontFamily: 'asset:bad' }, { heightMode: 'tall' }, { fit: 'stretch' }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: a, set: bad }])).status, 400, JSON.stringify(bad));
+    assert.equal((await c.delete(`${D}/projects/${p.id}/assets/${img.id}`)).status, 400, 'in use');
+    const html = (await c.get(`${D}/projects/${p.id}/site-preview`)).body.html;
+    for (const part2 of [`src="${img.url}"`, `<video`, `poster="${img.url}"`, 'autoplay muted loop playsinline', '@font-face', 'class="w"', 'position:sticky', 'height:300vh', 'view-timeline:--p', 'mv-hscroll', 'type="checkbox"', '@view-transition']) assert.ok(html.includes(part2), part2);
+    assert.ok(!/<script/i.test(html));
+    // published pages serve the same files and allow them in the CSP
+    const slug = `media-${randomUUID().slice(0, 8)}`; assert.equal((await c.post(`${D}/projects/${p.id}/publish`, { slug })).status, 200);
+    const home = await fetch(`${origin}/s/${slug}/`); assert.match(home.headers.get('content-security-policy'), /img-src 'self'/); assert.match(home.headers.get('content-security-policy'), /media-src 'self'/); assert.ok((await home.text()).includes(img.url));
+    // free the file by clearing what uses it, then delete
+    assert.equal((await ops(c, p.id, [{ op: 'element.remove', id: a }, { op: 'element.set', id: v, set: { poster: null } }])).status, 200);
+    assert.equal((await c.delete(`${D}/projects/${p.id}/assets/${img.id}`)).status, 204);
+    assert.equal((await fetch(origin + img.url)).status, 404);
+  });
+});
+
+

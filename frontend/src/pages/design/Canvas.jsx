@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createGestures } from './gestures.js';
 import { Overlay } from './Overlay.jsx';
-import { ArtboardView } from './Render.jsx';
+import { ArtboardView, AssetFonts } from './Render.jsx';
 import { useArtboardIds, useTokens, useTool } from './store.js';
 
 const isTyping = (t) => t instanceof Element && (t.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"]') !== null);
@@ -77,6 +77,7 @@ export function Canvas({ store, onPreview }) {
       onPointerDown={gestures.onPointerDown} onDoubleClick={gestures.onDoubleClick}
     >
       <div ref={worldRef} className="absolute left-0 top-0 origin-top-left">
+        <AssetFonts store={store} />
         {artboards.map((id) => <ArtboardView key={id} store={store} id={id} tokens={tokens} />)}
       </div>
       <Overlay store={store} gestures={gestures} getVp={getVp} />

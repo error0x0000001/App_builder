@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
-import { artboardStyle, atBreakpoint, elementStyle } from '@app/shared';
-import { useAb, useBreakpoint, useEl, useKids } from './store.js';
+import { artboardStyle, assetFamily, atBreakpoint, elementStyle, mediaUrl } from '@app/shared';
+import { useAb, useAssets, useBreakpoint, useEl, useKids } from './store.js';
 
 /** In-place text editing: a plain contentEditable box (not a form control) that selects its text, commits on blur, cancels on Escape. */
 function Editable({ value, onCommit, onCancel }) {
@@ -27,19 +27,21 @@ function Editable({ value, onCommit, onCancel }) {
  */
 export const ElementView = memo(function ElementView({ store, id, tokens, parentLayout, preview, onLink }) {
   const el0 = useEl(store, id);
-  const bp = useBreakpoint(store);
+  const bp = useBreakpoint(store); useAssets(store);
   const kids = useKids(store, `e:${id}`);
   const editing = useSyncExternalStore((cb) => store.on('editing', cb), () => store.editingId === id);
   if (!el0) return null;
   const el = atBreakpoint(el0, bp);
   if (el.hidden) return null;
-  const style = { ...elementStyle(el0, tokens, parentLayout, bp), ...(preview ? {} : { userSelect: 'none' }) };
+  const style = { ...elementStyle(el0, tokens, parentLayout, bp, store.assets), ...(preview ? {} : { userSelect: 'none' }) };
   if (preview && el.linkTo) style.cursor = 'pointer';
   const common = { 'data-el-id': id, 'data-kind': el.kind, 'data-container': el.kind === 'frame' ? '1' : undefined, style, onClick: preview && el.linkTo ? (e) => { e.stopPropagation(); onLink?.(el.linkTo); } : undefined };
   if (el.kind === 'text' || el.kind === 'button') {
     return <div {...common}>{editing ? <Editable value={el.text} onCommit={(text) => { store.setEditing(null); if (text !== el.text) store.set([id], { text }); }} onCancel={() => store.setEditing(null)} /> : el.text}</div>;
   }
-  if (el.kind === 'image' && el.src) return <img {...common} src={el.src} alt={el.alt} draggable={false} />;
+  const url = mediaUrl(el.src, store.assets);
+  if (el.kind === 'video') return url ? <video {...common} src={url} poster={mediaUrl(el.poster, store.assets) || undefined} muted loop playsInline preload="metadata" autoPlay={Boolean(preview && el.autoplay)} controls={Boolean(preview && !el.autoplay)} draggable={false} /> : <div {...common} role="img" aria-label={el.alt} />;
+  if (el.kind === 'image' && url) return <img {...common} src={url} alt={el.alt} draggable={false} />;
   if (el.kind === 'image') return <div {...common} role="img" aria-label={el.alt} />;
   return <div {...common}>{kids.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={el.kind === 'frame' && el.motion?.loop?.effect === 'marquee' ? 'marquee' : el.layout} preview={preview} onLink={onLink} />)}</div>;
 });
@@ -60,3 +62,11 @@ export const ArtboardView = memo(function ArtboardView({ store, id, tokens, prev
     </div>
   );
 });
+
+const FORMAT = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' };
+/** @font-face for every uploaded font, so the canvas shows the real typeface. */
+export function AssetFonts({ store }) {
+  useAssets(store);
+  const css = store.assetList.filter((a) => a.kind === 'font').map((a) => `@font-face{font-family:"${assetFamily(`asset:${a.id}`)}";src:url("${a.url}") format("${FORMAT[a.ext] ?? 'woff2'}");font-weight:100 900;font-display:swap}`).join('');
+  return css ? <style>{css}</style> : null;
+}

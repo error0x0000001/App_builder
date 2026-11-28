@@ -76,7 +76,7 @@ export function createContainer({ boss }) {
   const sequences = new SequenceService({ db });
   const objectDefs = new ObjectService({ repos, cache, sequences });
   const appService = new AppService({ repos, cache, objectDefs, db });
-  const design = new DesignService({ db, repos });
+  const design = new DesignService({ db, repos, storage: new LocalStorageDriver(config.STORAGE_DIR), secret: config.JWT_SECRET });
   const sessions = new SessionService({
     securityPolicy, workspaces, repos, tokens, audit, refreshTtlDays: config.REFRESH_TOKEN_TTL_DAYS, accessTtlSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
   });

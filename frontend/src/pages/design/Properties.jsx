@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BREAKPOINTS, PRESET_SIZES, RESPONSIVE_KEYS, atBreakpoint, resolveColor } from '@app/shared';
 import { Button } from '../../components/ui/Button.jsx';
 import { ColorPicker } from '../../components/ui/ColorPicker.jsx';
@@ -6,8 +7,9 @@ import { Input } from '../../components/ui/Input.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Textarea } from '../../components/ui/Textarea.jsx';
+import { AssetsDialog } from './Assets.jsx';
 import { MotionSection } from './Motion.jsx';
-import { useArtboardIndex, useBreakpoint, useProject, useSelection, useTokenList, useVersion } from './store.js';
+import { useAssets, useArtboardIndex, useBreakpoint, useProject, useSelection, useTokenList, useVersion } from './store.js';
 
 const Section = ({ title, children, action }) => (
   <section className="space-y-3 border-b border-line px-4 py-4 last:border-b-0">
@@ -24,6 +26,43 @@ function NumberField({ label, value, spec, onCommit, scale = 1, suffix }) {
   const commit = (raw) => { if (raw === shown) return; if (raw === '') { if (spec.nullable) onCommit(null); return; } const n = Number(raw); if (!Number.isFinite(n)) return; onCommit(clamp(n / scale, spec.min, spec.max)); };
   return <Input key={shown} label={label} inputMode="decimal" defaultValue={shown} placeholder={value === undefined ? 'Mixed' : undefined} suffix={suffix ?? (spec.unit ? <span className="text-xs text-muted">{spec.unit}</span> : null)}
     onBlur={(e) => commit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = shown; e.target.blur(); } }} />;
+}
+
+/** A picture or video: pick an uploaded file (stored as asset:<id>), or type an https address. */
+function MediaField({ label, value, spec, store, onCommit, kinds }) {
+  const [open, setOpen] = useState(false); useAssets(store);
+  const asset = typeof value === 'string' && value.startsWith('asset:') ? store.assets.get(value.slice(6)) : null;
+  return (
+    <div className="space-y-1.5">
+      <span className="block text-sm font-medium text-ink">{label}</span>
+      {asset ? (
+        <div className="flex items-center gap-2 rounded-lg border border-line p-1.5">
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2">{asset.kind === 'image' ? <img src={asset.url} alt="" className="size-full object-cover" /> : <Icon name="play" className="size-4 text-muted" />}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-ink">{asset.name}</span>
+          <Button size="sm" variant="neutral" onClick={() => setOpen(true)}>Change</Button><Button size="sm" variant="ghost" onClick={() => onCommit(spec.nullable ? null : '')}>Remove</Button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Input key={String(value)} aria-label={label} className="min-w-0 flex-1" defaultValue={value ?? ''} placeholder="https://…" maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && onCommit(e.target.value || (spec.nullable ? null : ''))} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
+          <Button variant="neutral" onClick={() => setOpen(true)}>Browse</Button>
+        </div>
+      )}
+      {open && <AssetsDialog store={store} pick={kinds} onPick={(a) => { setOpen(false); onCommit(`asset:${a.id}`); }} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/** The typeface: the built-in stacks and every font uploaded to this design. */
+function FontField({ label, value, spec, store, onCommit }) {
+  const [open, setOpen] = useState(false); useAssets(store);
+  const fonts = store.assetList.filter((a) => a.kind === 'font');
+  const options = [...spec.options.map((o) => ({ value: o, label: o[0].toUpperCase() + o.slice(1) })), ...fonts.map((f) => ({ value: `asset:${f.id}`, label: f.name.replace(/\.[^.]+$/, '') })), { value: '__upload', label: 'Upload a font…' }];
+  return (
+    <>
+      <Select label={label} options={options} value={value === undefined ? '' : String(value)} placeholder="Mixed" onChange={(v) => (v === '__upload' ? setOpen(true) : onCommit(v))} />
+      {open && <AssetsDialog store={store} pick="font" onPick={(a) => { setOpen(false); onCommit(`asset:${a.id}`); }} onClose={() => setOpen(false)} />}
+    </>
+  );
 }
 
 /** A colour: a token (restyles everywhere it is used), no colour, or a custom hex. */
@@ -51,7 +90,8 @@ function Field({ name, spec, rows, store, meta, tokens, index }) {
     case 'bool': return <Switch label={spec.label} checked={value === true} onChange={(e) => set(e.target.checked)} />;
     case 'enum': return <Select label={spec.label} options={spec.options.map((o) => ({ value: o, label: o[0].toUpperCase() + o.slice(1) }))} value={value === undefined ? '' : String(value)} placeholder={value === undefined ? 'Mixed' : undefined} onChange={(v) => set(name === 'fontWeight' ? Number(v) : v)} />;
     case 'artboard': return <Select label={spec.label} options={[{ value: '', label: 'Nothing' }, ...index.filter((a) => !rows.some((r) => r.artboardId === a.id)).map((a) => ({ value: a.id, label: a.title }))]} value={value ?? ''} onChange={(v) => set(v || null)} />;
-    case 'text': return name === 'text'
+    case 'font': return <FontField label={spec.label} value={value} spec={spec} store={store} onCommit={set} />;
+    case 'text': if (spec.media) return <MediaField label={spec.label} value={value} spec={spec} store={store} onCommit={set} kinds={spec.media} />; return name === 'text'
       ? <Textarea key={String(value)} label={spec.label} rows={3} defaultValue={value ?? ''} placeholder={value === undefined ? 'Mixed' : undefined} maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && set(e.target.value)} />
       : <Input key={String(value)} label={spec.label} defaultValue={value ?? ''} placeholder={name === 'src' ? 'https://…' : undefined} maxLength={spec.max} onBlur={(e) => e.target.value !== (value ?? '') && set(e.target.value || (spec.nullable || name === 'src' ? null : ''))} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
     default: return null;
