@@ -211,7 +211,7 @@ describe('blocks, layout and buttons', () => {
     assert.equal(created.status, 201);
     const routeId = created.body.route.id;
     const page = (await c.get(`${A}/pages/${routeId}`)).body;
-    assert.deepEqual(page.tabs.map((t) => t.title), ['Details', 'Errands'], 'the top and side zones are not tabs');
+    assert.deepEqual(page.tabs.map((t) => t.title), ['Details', 'Related'], 'the top and side zones are not tabs; every related list sits on one Related tab');
     assert.equal(page.frame.object.key, 'Prospect'); assert.equal(page.frame.showSide, true);
     const kinds = (l) => l.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks.map((b) => b.kind)));
     assert.deepEqual(kinds(page.frame.top), ['record_header', 'path', 'stats'], 'highlights, the stage path, and compact quick stats');

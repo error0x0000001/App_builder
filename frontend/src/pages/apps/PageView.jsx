@@ -74,6 +74,11 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   const { route, tabs, tabId, layout, frame } = page.data; const m = meta.data;
   const run = run2;
   const activeTab = tabs.find((t) => t.id === tabId);
+  /** A quick-stats count was clicked: open the Related tab and scroll to that object's list. */
+  const focusRelated = (objectId) => {
+    const rel = tabs.find((t) => /^related$/i.test(t.title)); if (rel && rel.id !== tabId) setTab(rel.id);
+    let tries = 0; const tick = () => { const el = document.querySelector(`[data-related-list="${objectId}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (tries++ < 40) setTimeout(tick, 60); }; tick();
+  };
   const visibleTabs = tabs.filter((t) => studio || !t.hidden);
   const startBlockDrag = (block) => (e) => {
     const element = document.querySelector(`[data-block-id="${block.id}"]`); if (!element) return;
@@ -155,7 +160,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
 
   return (
     <RecordContext.Provider value={{ recordId }}>
-    <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null }}>
+    <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null, focusRelated }}>
       <div className={frame ? '-mx-4 -mt-5 -mb-4 space-y-3 bg-surface-2/70 px-4 pb-4 pt-5' : 'contents'}>
       {canStudio && !embedded && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>

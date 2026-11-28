@@ -23,7 +23,7 @@ export default function TableBlock({ block, onSettings }) {
   ];
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for this table in its settings.</p></BlockFrame>;
   return (
-    <BlockFrame block={block} onSettings={onSettings} toolbar={<SearchInput className="w-48" label="Search" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} onClear={() => setQ('')} />}>
+    <BlockFrame block={block} onSettings={onSettings} titleSuffix={block.relatedField && data.data ? `(${total})` : null} toolbar={<SearchInput className="w-48" label="Search" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} onClear={() => setQ('')} />}>
       <DataTable rows={rows} columns={columns} loading={data.isPending} density={s.density} striped={s.striped} empty="No records match." sort={sort ?? undefined}
         onSort={(key) => { setSort((cur) => (cur?.key === key ? (cur.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' })); setPage(1); }}
         footer={<PaginationBar from={from} to={from + rows.length - 1} total={total} hasPrev={page > 1} hasNext={from + rows.length - 1 < total} busy={data.isFetching} onPrev={() => setPage((p) => p - 1)} onNext={() => setPage((p) => p + 1)} />} />

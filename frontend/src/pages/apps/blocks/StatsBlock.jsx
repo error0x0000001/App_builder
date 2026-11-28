@@ -3,7 +3,7 @@ import { PALETTE } from '../../../components/ui/charts/ChartKit.jsx';
 import { Sparkline } from '../../../components/ui/charts/Sparkline.jsx';
 import { Spinner } from '../../../components/ui/Spinner.jsx';
 import { cn } from '../../../lib/cn.js';
-import { useBlockData } from '../useApps.js';
+import { useBlockData, useStudio } from '../useApps.js';
 import { BlockFrame, SampleNote } from './BlockFrame.jsx';
 
 const MEASURE = { count: 'Records', sum: 'Total', avg: 'Average', min: 'Smallest', max: 'Largest' };
@@ -12,7 +12,7 @@ const COLS = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols
 
 /** A row of number cards, one per group: value, trend and a small chart. The server counts; this only lays them out. */
 export default function StatsBlock({ block, onSettings }) {
-  const s = block.settings; const data = useBlockData(block.id, {}); const d = data.data;
+  const s = block.settings; const data = useBlockData(block.id, {}); const d = data.data; const { focusRelated } = useStudio();
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for these cards in the settings.</p></BlockFrame>;
   if (s.style === 'compact') {
     return (
@@ -21,9 +21,11 @@ export default function StatsBlock({ block, onSettings }) {
           <ul className="flex flex-wrap items-stretch gap-x-6 gap-y-2 py-0.5" aria-label={block.title}>
             <li className="flex items-center text-xs font-semibold uppercase tracking-wide text-muted">{block.object.pluralLabel}</li>
             {d.cards.map((c, i) => (
-              <li key={c.label} className="flex min-w-0 items-baseline gap-2 border-l border-line pl-4">
-                <span className="text-xl font-semibold tracking-tight text-ink" style={{ color: PALETTE[i % PALETTE.length] }}>{c.value.toLocaleString()}</span>
-                <span className="truncate text-sm text-muted">{c.label}</span>
+              <li key={c.label} className="min-w-0 border-l border-line pl-4">
+                <button type="button" onClick={() => focusRelated(block.object.id)} title={`Show ${block.object.pluralLabel.toLowerCase()}`} className="flex min-w-0 items-baseline gap-2 rounded-md outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  <span className="text-xl font-semibold tracking-tight" style={{ color: PALETTE[i % PALETTE.length] }}>{c.value.toLocaleString()}</span>
+                  <span className="truncate text-sm text-muted">{c.label}</span>
+                </button>
               </li>
             ))}
           </ul>

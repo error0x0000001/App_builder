@@ -479,7 +479,15 @@ export class AppService {
     }
     await this.addAction({ tenantId, userId, blockId: pathBlock.id, body: { scope: 'block', kind: 'custom', label: 'Mark status as complete', icon: 'check', style: 'primary', openMode: 'none' } });
     await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
-    for (const rel of relations.slice(0, 4)) await this.r.createTab({ tenantId, routeId: route.id, title: rel.object.pluralLabel }).then((t) => add(t.id, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: false }));
+    // one "Related" tab (as Salesforce does): every related list stacked, collapsible, with a New button and a View all link
+    if (relations.length) {
+      const related = await mk('Related', 'tab');
+      for (const rel of relations.slice(0, 4)) {
+        const list = await quiet(await add(related, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: true, collapsible: true, settings: { pageSize: 5, density: 'compact' } }));
+        await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'add_new', label: 'New', icon: 'plus', style: 'default', openMode: 'drawer' } });
+        await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'custom', label: 'View all', icon: 'chevron-right', style: 'link', openMode: 'none' } });
+      }
+    }
     const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
     for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await this.addAction({ tenantId, userId, blockId: feed.id, body: { scope: 'block', kind: 'custom', label, icon, style: 'default', openMode: 'none' } });
     if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: first.object.pluralLabel, collapsible: true, collapsed: false, settings: { columns: 1, pageSize: 4 } }));
