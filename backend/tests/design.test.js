@@ -265,3 +265,34 @@ describe('websites: responsive pages, publishing and the public site', () => {
     assert.equal((await c.post(`${D}/projects/${poster.id}/publish`, { slug: `poster-${randomUUID().slice(0, 6)}` })).status, 400);
   });
 });
+
+describe('motion and components', () => {
+  it('stores validated motion, renders it as script-free CSS, and keeps reusable components', async () => {
+    const c = await boss(); const p = await create(c, { title: 'Motion', preset: 'website' });
+    const ab = (await doc(c, p.id)).artboards[0];
+    const strip = randomUUID(); const t1 = randomUUID(); const t2 = randomUUID();
+    const enter = { effect: 'up', on: 'scroll', duration: 700, delay: 0, easing: 'smooth', distance: 40 };
+    assert.equal((await ops(c, p.id, [
+      { op: 'element.add', id: strip, artboardId: ab.id, kind: 'frame', set: { layout: 'row', widthMode: 'fill', heightMode: 'hug', gap: 40, motion: { loop: { effect: 'marquee', duration: 12000 }, stagger: 80 } } },
+      { op: 'element.add', id: t1, artboardId: ab.id, parentId: strip, kind: 'text', set: { text: 'ONE', widthMode: 'hug', motion: { enter, hover: { scale: 1.05, lift: true }, parallax: 40 } } },
+      { op: 'element.add', id: t2, artboardId: ab.id, parentId: strip, kind: 'text', set: { text: 'TWO', widthMode: 'hug', motion: { enter } } },
+    ])).status, 200);
+    for (const bad of [{ enter: { ...enter, effect: 'explode' } }, { enter: { ...enter, duration: 10 } }, { loop: { effect: 'spin', duration: 5 } }, { hover: { scale: 9 } }, { onclick: 'x' }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: t1, set: { motion: bad } }])).status, 400, JSON.stringify(bad));
+    const edit = await ops(c, p.id, [{ op: 'element.set', id: t2, set: { motion: {} } }]); assert.equal(edit.status, 200);
+    assert.equal((await ops(c, p.id, edit.body.inverse)).status, 200, 'undo restores motion');
+    assert.deepEqual((await doc(c, p.id)).elements.find((e) => e.id === t2).motion, { enter });
+    const html = (await c.get(`${D}/projects/${p.id}/site-preview`)).body.html;
+    for (const part of ['@keyframes mv-up', '@keyframes mv-marquee', 'animation-timeline:view()', 'prefers-reduced-motion', ':hover{', 'aria-hidden="true"']) assert.ok(html.includes(part), part);
+    assert.ok(!/<script/i.test(html));
+    // components
+    const tree = { kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'hug', motion: { enter } }, children: [{ kind: 'text', set: { text: 'Card' } }] };
+    const made = await c.post(`${D}/projects/${p.id}/components`, { name: 'Card', tree }); assert.equal(made.status, 201);
+    assert.equal((await c.post(`${D}/projects/${p.id}/components`, { name: 'Bad', tree: { kind: 'nope', set: {} } })).status, 400);
+    assert.equal((await c.post(`${D}/projects/${p.id}/components`, { name: 'Bad2', tree: { kind: 'frame', set: { x: 'a' } } })).status, 400);
+    const list = (await c.get(`${D}/projects/${p.id}/components`)).body.components; assert.equal(list.length, 1); assert.equal(list[0].tree.children[0].set.text, 'Card');
+    const other = await boss(); assert.equal((await other.get(`${D}/projects/${p.id}/components`)).status, 404, 'another organisation sees nothing');
+    assert.equal((await c.delete(`${D}/projects/${p.id}/components/${made.body.component.id}`)).status, 204);
+    assert.equal((await c.get(`${D}/projects/${p.id}/components`)).body.components.length, 0);
+  });
+});
+

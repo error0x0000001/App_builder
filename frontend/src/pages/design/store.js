@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { RESPONSIVE_KEYS, elementDefaults, expandElement } from '@app/shared';
+import { ELEMENT_BASE, ELEMENT_FIELDS, RESPONSIVE_KEYS, elementDefaults, expandElement } from '@app/shared';
 import { PRESETS } from './presets.js';
 import { designApi } from '../../api/endpoints.js';
 
@@ -249,19 +249,28 @@ export class DesignStore {
     if (out.length) { this.commit(out); this.select(picked); }
   }
   /** Sets properties on the selection. On tablet or mobile, the ones that may differ per breakpoint are written to that breakpoint's overrides, not to the element. */
-  setProps(ids, part) {
-    const bp = this.breakpoint;
+  setProps(ids, part) { this.commit(this.propsOps(ids, part)); }
+  /** The operations that set properties on elements at the breakpoint being edited (used by setProps and by live resizing). */
+  propsOps(ids, part) {
+    const bp = this.breakpoint; const live = ids.filter((id) => this.elements.has(id));
     if (bp !== 'desktop' && Object.keys(part).every((k) => RESPONSIVE_KEYS.includes(k))) {
-      this.commit(ids.filter((id) => this.elements.has(id)).map((id) => { const cur = this.elements.get(id).responsive ?? {}; return { op: 'element.set', id, set: { responsive: { ...cur, [bp]: { ...(cur[bp] ?? {}), ...part } } } }; }));
-    } else this.set(ids, part);
+      return live.map((id) => { const cur = this.elements.get(id).responsive ?? {}; return { op: 'element.set', id, set: { responsive: { ...cur, [bp]: { ...(cur[bp] ?? {}), ...part } } } }; });
+    }
+    return live.map((id) => ({ op: 'element.set', id, set: part }));
   }
   clearOverrides(ids, keys) {
     const bp = this.breakpoint;
     this.commit(ids.filter((id) => this.elements.has(id)).map((id) => { const cur = this.elements.get(id).responsive ?? {}; const next = { ...(cur[bp] ?? {}) }; for (const k of keys ?? Object.keys(next)) delete next[k]; const r = { ...cur, [bp]: next }; if (!Object.keys(next).length) delete r[bp]; return { op: 'element.set', id, set: { responsive: r } }; }));
   }
   /** Puts a ready-made piece (section, grid, heading, navigation…) into the selected frame, after the selected element, or at the end of the page. */
-  insertPreset(id) {
-    const preset = PRESETS.find((x) => x.id === id); if (!preset) return;
+  insertPreset(id) { const preset = PRESETS.find((x) => x.id === id); if (preset) this.insertTree(preset.build()); }
+  /** A saved component as a tree of { kind, set, children } — the same shape the presets build. */
+  captureTree(id) {
+    const el = this.elements.get(id); if (!el) return null;
+    const set = {}; for (const [k, v] of Object.entries(el)) { if (!ELEMENT_FIELDS.includes(k)) continue; if (JSON.stringify(v) !== JSON.stringify(ELEMENT_BASE[k]) && !(k === 'x' || k === 'y')) set[k] = v; }
+    return { kind: el.kind, set, children: this.childrenOf(id).map((c) => this.captureTree(c)).filter(Boolean) };
+  }
+  insertTree(tree) {
     const sel = this.selection[0]; let artboardId; let parentId = null; let index;
     if (sel && this.elements.has(sel)) {
       const el = this.elements.get(sel); artboardId = el.artboardId;
@@ -276,7 +285,7 @@ export class DesignStore {
       ops.push({ op: 'element.add', id: nid, artboardId, parentId: parent, kind: node.kind, set: { ...(depth === 0 && parentLayout === 'absolute' ? { x: 40, y: 40 } : {}), ...node.set }, ...(at === undefined ? {} : { index: at }) });
       (node.children ?? []).forEach((c) => walk(c, nid, undefined, depth + 1));
     };
-    walk(preset.build(), parentId, index, 0);
+    walk(tree, parentId, index, 0);
     this.commit(ops); this.select([rootId]);
   }
   /** Moves the selected elements one step (or to the end) in their parent's stacking order. */

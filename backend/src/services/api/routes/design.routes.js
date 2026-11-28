@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { designBatchSchema, designProjectBodySchema, designProjectPatchSchema, siteBodySchema, uuidField } from '@app/shared';
+import { componentBodySchema, designBatchSchema, designProjectBodySchema, designProjectPatchSchema, siteBodySchema, uuidField } from '@app/shared';
 import { TooManyRequestsError } from '../../../shared/errors.js';
 import { designMeta } from '../../../modules/design/design.service.js';
 import { authenticate } from '../middleware/authenticate.js';
@@ -40,6 +40,9 @@ export function designRoutes({ tokens, membershipLookup, workspaces, design, cac
   router.post('/projects/:id/ops', member, limited('design-ops', 1200), validate({ params: id, body: designBatchSchema }), async (req, res) => res.json(await design.apply(ctx(req), req.params.id, req.valid.body)));
   router.post('/projects/:id/publish', member, limited('design-publish', 30), validate({ params: id, body: siteBodySchema }), async (req, res) => res.json(await design.publish(ctx(req), req.params.id, req.valid.body)));
   router.delete('/projects/:id/publish', member, validate({ params: id }), async (req, res) => { await design.unpublish(ctx(req), req.params.id); res.status(204).end(); });
+  router.get('/projects/:id/components', validate({ params: id }), async (req, res) => res.json(await design.components(ctx(req), req.params.id)));
+  router.post('/projects/:id/components', member, limited('design-component', 60), validate({ params: id, body: componentBodySchema }), async (req, res) => res.status(201).json({ component: await design.addComponent(ctx(req), req.params.id, req.valid.body) }));
+  router.delete('/projects/:id/components/:cid', member, validate({ params: id.extend({ cid: uuidField }) }), async (req, res) => { await design.removeComponent(ctx(req), req.params.id, req.params.cid); res.status(204).end(); });
   router.get('/projects/:id/site-preview', validate({ params: id, query: z.object({ page: uuidField.optional() }) }), async (req, res) => res.json(await design.sitePreview(ctx(req), req.params.id, req.valid.query.page)));
   router.get('/projects/:id/export', validate({ params: id, query: z.object({ artboard: uuidField.optional(), download: z.enum(['0', '1']).default('0') }) }), async (req, res) => {
     const out = await design.exportHtml(ctx(req), req.params.id, req.valid.query.artboard);

@@ -41,7 +41,7 @@ export const ElementView = memo(function ElementView({ store, id, tokens, parent
   }
   if (el.kind === 'image' && el.src) return <img {...common} src={el.src} alt={el.alt} draggable={false} />;
   if (el.kind === 'image') return <div {...common} role="img" aria-label={el.alt} />;
-  return <div {...common}>{kids.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={el.layout} preview={preview} onLink={onLink} />)}</div>;
+  return <div {...common}>{kids.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={el.kind === 'frame' && el.motion?.loop?.effect === 'marquee' ? 'marquee' : el.layout} preview={preview} onLink={onLink} />)}</div>;
 });
 
 /** One artboard: its title strip (the handle for moving it) and its frame, with the elements inside. Off-screen artboards skip layout and paint by themselves. */

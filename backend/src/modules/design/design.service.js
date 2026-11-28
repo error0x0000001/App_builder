@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
-  DEFAULT_TOKENS, DESIGN_LIMITS, ELEMENT_FIELDS, ELEMENT_KINDS, ELEMENT_KIND_IDS, FONT_FAMILIES, GROUPS, PRESET_SIZES, PROPS, SHADOWS,
+  DEFAULT_TOKENS, DESIGN_LIMITS, ELEMENT_FIELDS, ELEMENT_KINDS, ELEMENT_KIND_IDS, FONT_FAMILIES, GROUPS, COMPONENT_LIMIT, PRESET_SIZES, countNodes, PROPS, SHADOWS,
   KIND_TAGS, artboardSetSchema, designToHtml, elementDefaults, elementSetSchema, isDesignColor, siteToHtml, sparseElement,
 } from '@app/shared';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
@@ -197,6 +197,24 @@ export class DesignService {
     await this.repos.auditLog.record(ctx.tenantId, ctx.userId, 'design', 'publish', `Published ${p.title} at /s/${slug}/`);
     const fresh = await this.#project(ctx, id);
     return { slug, url: `/s/${slug}/`, publishedAt: fresh.publishedAt, paths: docs.map((d) => d.path) };
+  }
+  async components(ctx, id) {
+    const p = await this.#project(ctx, id);
+    return { components: (await this.#rows(this.db, sql`select id, name, tree, created_at as "createdAt" from design_components where project_id = ${p.id} order by created_at desc limit 200`)) };
+  }
+  async addComponent(ctx, id, body) {
+    const p = await this.#project(ctx, id);
+    if (countNodes(body.tree) > COMPONENT_LIMIT.nodes) throw new ValidationError({ tree: `A component can hold at most ${COMPONENT_LIMIT.nodes} elements, nested ${COMPONENT_LIMIT.depth} deep` });
+    const count = await this.#one(this.db, sql`select count(*)::int as n from design_components where project_id = ${p.id}`);
+    if (count.n >= 200) throw new ValidationError({ name: 'This design already has 200 components' });
+    const cid = uuidv7();
+    await this.db.execute(sql`insert into design_components (id, tenant_id, project_id, name, tree, created_by) values (${cid}, ${ctx.tenantId}, ${p.id}, ${body.name}, ${JSON.stringify(body.tree)}::jsonb, ${ctx.userId})`);
+    return { id: cid, name: body.name, tree: body.tree };
+  }
+  async removeComponent(ctx, id, componentId) {
+    const p = await this.#project(ctx, id);
+    const r = await this.db.execute(sql`delete from design_components where id = ${componentId} and project_id = ${p.id}`);
+    if (!(r.rowCount ?? r.count)) throw new NotFoundError('Component not found');
   }
   async unpublish(ctx, id) {
     const p = await this.#project(ctx, id);

@@ -115,11 +115,11 @@ export const ELEMENT_KINDS = {
 export const ELEMENT_KIND_IDS = Object.keys(ELEMENT_KINDS);
 
 /** The row an element has when nothing else is said — one place for every default (the database columns repeat these as defaults). */
-export const ELEMENT_BASE = { x: 0, y: 0, w: 100, h: 100, rotation: 0, opacity: 1, hidden: false, locked: false, fill: null, stroke: null, strokeWidth: 0, radius: 0, shadow: 'none', clip: false, text: '', fontSize: 16, fontWeight: 400, fontFamily: 'sans', lineHeight: 1.3, letterSpacing: 0, textAlign: 'left', color: 'token:ink', layout: 'absolute', gap: 0, padding: 0, alignItems: 'start', justify: 'start', src: null, alt: '', linkTo: null, name: '', tag: 'auto', href: null, widthMode: 'fixed', heightMode: 'fixed', maxWidth: null, wrap: false, columns: 3, fill2: null, angle: 180, bgSrc: null, hoverFill: null, hoverColor: null, responsive: {} };
+export const ELEMENT_BASE = { x: 0, y: 0, w: 100, h: 100, rotation: 0, opacity: 1, hidden: false, locked: false, fill: null, stroke: null, strokeWidth: 0, radius: 0, shadow: 'none', clip: false, text: '', fontSize: 16, fontWeight: 400, fontFamily: 'sans', lineHeight: 1.3, letterSpacing: 0, textAlign: 'left', color: 'token:ink', layout: 'absolute', gap: 0, padding: 0, alignItems: 'start', justify: 'start', src: null, alt: '', linkTo: null, name: '', tag: 'auto', href: null, widthMode: 'fixed', heightMode: 'fixed', maxWidth: null, wrap: false, columns: 3, fill2: null, angle: 180, bgSrc: null, hoverFill: null, hoverColor: null, responsive: {}, motion: {} };
 export const elementDefaults = (kind, over = {}) => ({ ...ELEMENT_BASE, ...(ELEMENT_KINDS[kind]?.defaults ?? {}), ...over });
 const ROW_KEYS = new Set(['id', 'artboardId', 'parentId', 'kind', 'sortOrder']);
 /** A document sends each element without the values that equal the column defaults (ELEMENT_BASE); `expandElement` puts them back. About a third of the bytes. */
-export const sparseElement = (row) => Object.fromEntries(Object.entries(row).filter(([k, v]) => ROW_KEYS.has(k) || (k === 'responsive' ? Object.keys(v ?? {}).length > 0 : v !== ELEMENT_BASE[k])));
+export const sparseElement = (row) => Object.fromEntries(Object.entries(row).filter(([k, v]) => ROW_KEYS.has(k) || ((k === 'responsive' || k === 'motion') ? Object.keys(v ?? {}).length > 0 : v !== ELEMENT_BASE[k])));
 export const expandElement = (row) => ({ ...ELEMENT_BASE, ...row });
 
 // ------------------------------------------------------------------------------------------------------------ validation
@@ -140,8 +140,21 @@ const fieldSchemas = {
   tag: z.enum(TAGS), href: safeHref.nullable(), widthMode: z.enum(SIZE_MODES), heightMode: z.enum(SIZE_MODES), maxWidth: num(0, DESIGN_LIMITS.size).nullable(), wrap: z.boolean(), columns: z.number().int().min(1).max(12),
   fill2: color.nullable(), angle: num(0, 360), bgSrc: safeSrc.nullable(), hoverFill: color.nullable(), hoverColor: color.nullable(),
 };
+/** Motion: what an element does when the page loads or scrolls into view, when hovered, forever, and as the page scrolls. Rendered as plain CSS — a published page has no script. */
+export const MOTION_EFFECTS = ['fade', 'up', 'down', 'left', 'right', 'zoom', 'blur', 'rise'];
+export const MOTION_EASINGS = { smooth: 'cubic-bezier(.22,1,.36,1)', snappy: 'cubic-bezier(.65,0,.35,1)', spring: 'cubic-bezier(.34,1.56,.64,1)', linear: 'linear' };
+export const MOTION_LOOPS = ['float', 'pulse', 'spin', 'wiggle', 'marquee'];
+const motionSchema = z.object({
+  enter: z.object({ effect: z.enum(MOTION_EFFECTS), on: z.enum(['load', 'scroll']), duration: z.number().int().min(100).max(4000), delay: z.number().int().min(0).max(4000), easing: z.enum(Object.keys(MOTION_EASINGS)), distance: z.number().int().min(4).max(400) }).strict().optional(),
+  stagger: z.number().int().min(0).max(600).optional(),
+  hover: z.object({ scale: z.number().min(0.7).max(1.4), y: z.number().min(-60).max(60), rotate: z.number().min(-45).max(45), lift: z.boolean() }).partial().strict().optional(),
+  loop: z.object({ effect: z.enum(MOTION_LOOPS), duration: z.number().int().min(400).max(120000) }).strict().optional(),
+  parallax: z.number().int().min(-400).max(400).optional(),
+}).strict();
+export const MOTION_DEFAULT_ENTER = { effect: 'up', on: 'scroll', duration: 800, delay: 0, easing: 'smooth', distance: 40 };
 const responsiveSchema = z.object({ tablet: z.object(Object.fromEntries(RESPONSIVE_KEYS.map((k) => [k, fieldSchemas[k]]))).partial().strict().optional(), mobile: z.object(Object.fromEntries(RESPONSIVE_KEYS.map((k) => [k, fieldSchemas[k]]))).partial().strict().optional() }).strict();
 fieldSchemas.responsive = responsiveSchema;
+fieldSchemas.motion = motionSchema;
 export const ELEMENT_FIELDS = Object.keys(fieldSchemas);
 export const elementSetSchema = z.object(fieldSchemas).partial().strict();
 export const artboardSetSchema = z.object({ title: nameStr.min(1), x: fieldSchemas.x, y: fieldSchemas.y, w: num(40, DESIGN_LIMITS.size), h: num(40, DESIGN_LIMITS.size), fill: color, radius: num(0, 200), hidden: z.boolean(), locked: z.boolean(), expand: z.enum(['fixed', 'fill']), layout: z.enum(['absolute', 'column']), heightMode: z.enum(['fixed', 'hug']) }).partial().strict();
@@ -170,6 +183,11 @@ export const designOpSchema = z.discriminatedUnion('op', [
 ]);
 export const designBatchSchema = z.object({ baseRev: z.number().int().min(0).optional(), ops: z.array(designOpSchema).min(1).max(DESIGN_LIMITS.opsPerBatch) }).strict();
 export const designProjectBodySchema = z.object({ title: nameStr.min(1), description: z.string().trim().max(500).default(''), preset: z.enum(['none', ...PRESET_SIZES.map((p) => p.id)]).default('desktop') }).strict();
+/** A saved component: a tree of { kind, set, children } with no ids — inserting one adds fresh elements, so it is just more operations. */
+const componentNode = z.lazy(() => z.object({ kind: z.enum(ELEMENT_KIND_IDS), set: elementSetSchema, children: z.array(componentNode).max(60).optional() }).strict());
+export const componentBodySchema = z.object({ name: z.string().trim().min(1).max(80), tree: componentNode }).strict();
+export const COMPONENT_LIMIT = { nodes: 250, depth: 12 };
+export const countNodes = (n, depth = 1) => { if (depth > COMPONENT_LIMIT.depth) return Infinity; return 1 + (n.children ?? []).reduce((a, c) => a + countNodes(c, depth + 1), 0); };
 export const siteBodySchema = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/, 'Use 3–40 lower-case letters, numbers and dashes') }).strict();
 export const designProjectPatchSchema = z.object({ title: nameStr.min(1), description: z.string().trim().max(500) }).partial().strict();
 
@@ -199,6 +217,7 @@ const paint = (el, c) => {
  * fixed (px), fill (take the room) or hug (fit the content); `bp` picks the breakpoint whose overrides apply.
  */
 export function elementStyle(el0, tokens, parentLayout = 'absolute', bp = 'desktop') {
+  const marqueeItem = parentLayout === 'marquee'; if (marqueeItem) parentLayout = 'row'; // the children of a scrolling strip never shrink or wrap
   const el = atBreakpoint(el0, bp);
   const c = (v) => resolveColor(v, tokens);
   const flow = parentLayout !== 'absolute';
@@ -240,6 +259,8 @@ export function elementStyle(el0, tokens, parentLayout = 'absolute', bp = 'deskt
       break;
     default:
   }
+  if (marqueeItem) { s.flexShrink = 0; s.whiteSpace = 'nowrap'; }
+  if (el.kind === 'frame' && el.motion?.loop?.effect === 'marquee') s.overflow = 'hidden';
   return s;
 }
 export function artboardStyle(ab, tokens, bp = 'desktop') {
@@ -284,6 +305,49 @@ export function designToHtml({ title, tokens, artboards, elements }, onlyArtboar
 const BP_MEDIA = { tablet: '(max-width:991px)', mobile: '(max-width:767px)' };
 const DEFAULT_TAG = { frame: 'div', text: 'p', button: 'a', image: 'img', rect: 'div', ellipse: 'div', line: 'div' };
 const rule = (sel, style) => { const t = cssText(style); return t ? `${sel}{${t}}` : ''; };
+const KEYFRAMES = {
+  fade: '@keyframes mv-fade{from{opacity:0}to{opacity:1}}',
+  up: '@keyframes mv-up{from{opacity:0;translate:0 var(--mv-d,40px)}to{opacity:1;translate:0 0}}',
+  down: '@keyframes mv-down{from{opacity:0;translate:0 calc(var(--mv-d,40px)*-1)}to{opacity:1;translate:0 0}}',
+  left: '@keyframes mv-left{from{opacity:0;translate:var(--mv-d,40px) 0}to{opacity:1;translate:0 0}}',
+  right: '@keyframes mv-right{from{opacity:0;translate:calc(var(--mv-d,40px)*-1) 0}to{opacity:1;translate:0 0}}',
+  zoom: '@keyframes mv-zoom{from{opacity:0;scale:.82}to{opacity:1;scale:1}}',
+  blur: '@keyframes mv-blur{from{opacity:0;filter:blur(14px)}to{opacity:1;filter:blur(0)}}',
+  rise: '@keyframes mv-rise{from{clip-path:inset(0 0 100% 0);translate:0 20px}to{clip-path:inset(0 0 0 0);translate:0 0}}',
+  float: '@keyframes mv-float{0%,100%{translate:0 0}50%{translate:0 -14px}}',
+  pulse: '@keyframes mv-pulse{0%,100%{scale:1}50%{scale:1.06}}',
+  spin: '@keyframes mv-spin{to{rotate:360deg}}',
+  wiggle: '@keyframes mv-wiggle{0%,100%{rotate:-3deg}50%{rotate:3deg}}',
+  marquee: '@keyframes mv-marquee{to{translate:-50% 0}}',
+  parallax: '@keyframes mv-par{from{translate:0 var(--mv-pf)}to{translate:0 var(--mv-pt)}}',
+};
+/** CSS for one element's motion: the rules, and the keyframes it needs (named, so a page writes each once). `extraDelay` is the stagger from its parent. */
+export function motionCss(cls, m, extraDelay = 0) {
+  const rules = []; const used = new Set(); const anims = []; const timed = [];
+  if (m.enter) {
+    const e = m.enter; used.add(e.effect); const ease = MOTION_EASINGS[e.easing];
+    if (e.on === 'load') anims.push(`mv-${e.effect} ${e.duration}ms ${ease} ${e.delay + extraDelay}ms backwards`);
+    else timed.push(`mv-${e.effect} ${e.duration}ms ${ease} ${e.delay + extraDelay}ms backwards`);
+    if (['up', 'down', 'left', 'right'].includes(e.effect)) rules.push(`.${cls}{--mv-d:${e.distance}px}`);
+  }
+  if (m.loop && m.loop.effect !== 'marquee') { used.add(m.loop.effect); anims.push(`mv-${m.loop.effect} ${m.loop.duration}ms ${m.loop.effect === 'spin' ? 'linear' : 'ease-in-out'} infinite`); }
+  if (anims.length) rules.push(`.${cls}{animation:${anims.join(',')}}`);
+  if (m.parallax) { used.add('parallax'); timed.push('mv-par linear both'); rules.push(`.${cls}{--mv-pf:${m.parallax}px;--mv-pt:${-m.parallax}px}`); }
+  if (timed.length) {
+    const ranges = timed.map((t) => (t.startsWith('mv-par') ? 'cover' : 'entry 0% entry 55%'));
+    rules.push(`@supports (animation-timeline:view()){.${cls}{animation:${[...anims, ...timed].join(',')};animation-timeline:${[...anims.map(() => 'auto'), ...timed.map(() => 'view()')].join(',')};animation-range:${[...anims.map(() => 'normal'), ...ranges].join(',')}}}`);
+  }
+  if (m.hover && Object.keys(m.hover).length) {
+    const h = m.hover; const d = {};
+    if (h.scale != null && h.scale !== 1) d.scale = String(h.scale);
+    if (h.y) d.translate = `0 ${h.y}px`;
+    if (h.rotate) d.rotate = `${h.rotate}deg`;
+    if (h.lift) d['box-shadow'] = '0 18px 40px -12px rgba(0,0,0,.35)';
+    rules.push(`.${cls}{transition:background-color .25s,color .25s,box-shadow .35s,scale .35s cubic-bezier(.22,1,.36,1),translate .35s cubic-bezier(.22,1,.36,1),rotate .35s cubic-bezier(.22,1,.36,1)}`);
+    rules.push(rule(`.${cls}:hover`, d));
+  }
+  return { rules: rules.join(''), keyframes: [...used].map((u) => KEYFRAMES[u]).join('') };
+}
 const diffStyle = (from, to) => { const out = {}; for (const k of new Set([...Object.keys(from), ...Object.keys(to)])) if (from[k] !== to[k]) out[k] = to[k] ?? 'initial'; return out; };
 
 /** Where a link goes in the published site: `/pricing` → this site's page, everything else is left as written. */
@@ -306,9 +370,9 @@ export function siteToHtml({ site, page, artboard, elements, tokens, pages, base
   const byParent = new Map();
   for (const e of elements) { const k = e.parentId ?? ''; if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(e); }
   for (const list of byParent.values()) list.sort((a, b) => a.sortOrder - b.sortOrder);
-  const css = { base: [], tablet: [], mobile: [] }; let n = 0;
+  const css = { base: [], tablet: [], mobile: [] }; let n = 0; const frames = new Set();
   const tagOf = (e) => { const t = e.tag && e.tag !== 'auto' ? e.tag : (e.kind === 'button' ? (e.href ? 'a' : 'button') : DEFAULT_TAG[e.kind]); return (KIND_TAGS[e.kind] ?? ['auto']).includes(t) || t === DEFAULT_TAG[e.kind] ? t : DEFAULT_TAG[e.kind]; };
-  const node = (e, parentLayout) => {
+  const node = (e, parentLayout, extra = 0) => {
     const d = atBreakpoint(e, 'desktop'); const tab = atBreakpoint(e, 'tablet'); const mob = atBreakpoint(e, 'mobile');
     const hidden = (x) => (x.hidden ? { display: 'none' } : {});
     const cls = `c${(n += 1).toString(36)}`;
@@ -318,9 +382,18 @@ export function siteToHtml({ site, page, artboard, elements, tokens, pages, base
     if (Object.keys(hover).length) { css.base.push(rule(`.${cls}`, { transition: 'background-color .15s, color .15s, box-shadow .15s' })); css.base.push(rule(`a.${cls}:hover,button.${cls}:hover,.${cls}:hover`, hover)); }
     const dt = diffStyle(sd, st); const dm = diffStyle(st, sm);
     if (Object.keys(dt).length) css.tablet.push(rule(`.${cls}`, dt)); if (Object.keys(dm).length) css.mobile.push(rule(`.${cls}`, dm));
+    const mo = e.motion ?? {};
+    if (Object.keys(mo).length) { const mc = motionCss(cls, mo, extra); css.base.push(mc.rules); if (mc.keyframes) frames.add(mc.keyframes); }
     const tag = tagOf(e); const href = resolveHref(e.href, { base, slugs, preview });
     const aria = e.name && e.kind === 'ellipse' ? ` aria-hidden="true"` : '';
-    const kids = (byParent.get(e.id) ?? []).map((k) => node(k, e.layout)).join('');
+    const step = e.motion?.stagger ?? 0; const marquee = e.kind === 'frame' && e.motion?.loop?.effect === 'marquee';
+    const render = () => (byParent.get(e.id) ?? []).map((k, i) => node(k, marquee ? 'marquee' : e.layout, step * i)).join('');
+    let kids = render();
+    if (marquee) {
+      const gap = px(atBreakpoint(e, 'desktop').gap ?? 0); frames.add(KEYFRAMES.marquee);
+      css.base.push(`.${cls}{overflow:hidden;display:block}.${cls}-t{display:flex;width:max-content;animation:mv-marquee ${e.motion.loop.duration}ms linear infinite}.${cls}:hover .${cls}-t{animation-play-state:paused}.${cls}-g{display:flex;flex:none;gap:${gap};align-items:center;padding-right:${gap}}`);
+      kids = `<div class="${cls}-t"><div class="${cls}-g">${kids}</div><div class="${cls}-g" aria-hidden="true">${render()}</div></div>`;
+    }
     const link = tag === 'a' ? ` href="${esc(href ?? '#')}"` : '';
     let html;
     if (e.kind === 'image') html = e.src ? `<img class="${cls}" src="${esc(e.src)}" alt="${esc(e.alt)}" loading="lazy" decoding="async">` : `<div class="${cls}" role="img" aria-label="${esc(e.alt)}"></div>`;
@@ -332,7 +405,7 @@ export function siteToHtml({ site, page, artboard, elements, tokens, pages, base
   const bg = resolveColor(artboard.fill, tk);
   const title = page.seoTitle || (page.slug ? `${page.name} — ${site.title}` : site.title);
   const desc = page.seoDescription || site.description || '';
-  const sheet = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:${bg};font-family:${FONT_FAMILIES.sans};-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}.pg{display:flex;flex-direction:column;min-height:100vh;overflow-x:clip}${css.base.join('')}${css.tablet.length ? `@media ${BP_MEDIA.tablet}{${css.tablet.join('')}}` : ''}${css.mobile.length ? `@media ${BP_MEDIA.mobile}{${css.mobile.join('')}}` : ''}`;
+  const sheet = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:${bg};font-family:${FONT_FAMILIES.sans};-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}.pg{display:flex;flex-direction:column;min-height:100vh;overflow-x:clip}${[...frames].join('')}${css.base.join('')}@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}${css.tablet.length ? `@media ${BP_MEDIA.tablet}{${css.tablet.join('')}}` : ''}${css.mobile.length ? `@media ${BP_MEDIA.mobile}{${css.mobile.join('')}}` : ''}`;
   const canonical = '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${desc ? `<meta name="description" content="${esc(desc)}">` : ''}<meta property="og:title" content="${esc(title)}">${desc ? `<meta property="og:description" content="${esc(desc)}">` : ''}<meta property="og:type" content="website"><meta name="theme-color" content="${esc(bg)}">${canonical}<style>${sheet}</style></head><body><div class="pg">${body}</div></body></html>`;
 }

@@ -26,13 +26,14 @@ export function Overlay({ store, gestures, getVp }) {
   }, [version, selection, guides, store, gestures, getVp]);
   const flowPage = boxes.sel.length === 1 && store.artboards.get(boxes.sel[0].id)?.layout === 'column';
   const single = boxes.sel.length === 1 && !boxes.sel[0].locked && !flowPage && !store.editingId && store.tool === 'select';
+  const flowEl = single && boxes.sel.length === 1 && gestures.isFlowChild(boxes.sel[0].id);
   const line = single && store.elements.get(boxes.sel[0].id)?.kind === 'line';
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       {boxes.sel.map((b) => (
         <div key={b.id} className="absolute rounded-[1px] border-[1.5px] border-accent" style={{ left: b.x, top: b.y, width: Math.max(b.w, 1), height: Math.max(b.h, 1) }}>
-          {single && boxes.sel.length === 1 && (line ? ['w', 'e'] : Object.keys(HANDLES)).map((h) => (
-            <span key={h} data-handle={h} onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); gestures.resize(e, h); }} className="pointer-events-auto absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-[1.5px] border-accent bg-surface"
+          {single && boxes.sel.length === 1 && (flowEl ? ['e', 's', 'se'] : line ? ['w', 'e'] : Object.keys(HANDLES)).map((h) => (
+            <span key={h} data-handle={h} onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); (flowEl ? gestures.resizeFlow : gestures.resize)(e, h); }} className="pointer-events-auto absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-[1.5px] border-accent bg-surface"
               style={{ left: HANDLES[h][0], top: HANDLES[h][1], cursor: HANDLES[h][2], touchAction: 'none' }} />
           ))}
           {boxes.sel.length === 1 && <span className="absolute left-1/2 top-full mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-accent-ink">{b.label}</span>}

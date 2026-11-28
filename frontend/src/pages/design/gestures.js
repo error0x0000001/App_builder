@@ -166,6 +166,17 @@ export function createGestures(store, getVp) {
     });
   }
 
+  /** Resizing something that sits in a flow (row, column, grid, page): the handles set a fixed width and / or height at the breakpoint being edited. */
+  const isFlowChild = (id) => { const r = store.elements.get(id); return Boolean(r) && flowOf(r) !== 'absolute'; };
+  function resizeFlow(e, handle) {
+    const id = store.selection[0]; const row0 = store.elements.get(id); const node = nodeOf(id); if (!row0 || !node) return;
+    const z = store.viewport.zoom; const r = node.getBoundingClientRect(); const w0 = r.width / z; const h0 = r.height / z; const start = { x: e.clientX, y: e.clientY };
+    const orig = { op: 'element.set', id, set: { widthMode: row0.widthMode, heightMode: row0.heightMode, w: row0.w, h: row0.h, responsive: row0.responsive ?? {} } };
+    let part = null;
+    const build = (ev) => { part = {}; if (handle.includes('e')) { part.widthMode = 'fixed'; part.w = round(Math.max(8, w0 + (ev.clientX - start.x) / z)); } if (handle.includes('s')) { part.heightMode = 'fixed'; part.h = round(Math.max(8, h0 + (ev.clientY - start.y) / z)); } return store.propsOps([id], part); };
+    track(e, getVp(), { onMove: (ev) => store.local(build(ev)), onUp: () => { if (!part) return; const ops = store.propsOps([id], part); store.local([orig]); store.commit(ops); }, onCancel: () => store.local([orig]) });
+  }
+
   // ------------------------------------------------------------------------------------------------ draw
   function draw(e, tool, hit) {
     let container = null;
@@ -248,5 +259,5 @@ export function createGestures(store, getVp) {
     const row = store.elements.get(hit.elId);
     if (row.kind === 'text' || row.kind === 'button') { store.select([hit.elId]); store.setEditing(hit.elId); } else store.select([hit.elId]);
   }
-  return { onPointerDown, onDoubleClick, resize, setSpace: (v) => { state.space = v; }, nodeOf, abNodeOf };
+  return { onPointerDown, onDoubleClick, resize, resizeFlow, isFlowChild, setSpace: (v) => { state.space = v; }, nodeOf, abNodeOf };
 }

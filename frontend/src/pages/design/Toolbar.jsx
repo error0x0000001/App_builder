@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { designApi } from '../../api/endpoints.js';
 import { Button } from '../../components/ui/Button.jsx';
@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/Select.jsx';
 import { Tooltip as Tip } from '../../components/ui/Tooltip.jsx';
 import { cn } from '../../lib/cn.js';
 import { BREAKPOINTS } from '@app/shared';
+import { ComponentDialog, RemoveComponents } from './Components.jsx';
 import { PageSettingsDialog, PublishDialog, slugify } from './Publish.jsx';
 import { PRESETS } from './presets.js';
 import { useBreakpoint, useHistory, usePages, useProject, useSelection, useStatus, useTool, useViewport } from './store.js';
@@ -20,6 +21,9 @@ const TOOLS = [['select', 'cursor', 'Move', 'V'], ['frame', 'layers', 'Frame / a
 
 export function Toolbar({ store, onPreview }) {
   const [publishing, setPublishing] = useState(false); const bp = useBreakpoint(store);
+  const [comps, setComps] = useState([]); const [saving, setSaving] = useState(false); const [removing, setRemoving] = useState(false);
+  const loadComps = () => designApi.components(store.projectId).then((r) => setComps(r.components)).catch(() => {});
+  useEffect(() => { loadComps(); }, [store.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const project = useProject(store); const tool = useTool(store); const history = useHistory(store); const status = useStatus(store); const vp = useViewport(store); const selection = useSelection(store);
   const artboard = selection.map((id) => store.elements.get(id)?.artboardId ?? (store.artboards.has(id) ? id : null)).find(Boolean) ?? null;
   return (
@@ -30,9 +34,16 @@ export function Toolbar({ store, onPreview }) {
       <span className={cn('text-xs', status.state === 'error' ? 'text-danger' : 'text-muted')} role="status">{status.state === 'saving' ? 'Saving…' : status.state === 'error' ? status.error : 'Saved'}</span>
       <div className="mx-auto flex items-center gap-1" role="toolbar" aria-label="Tools">
         {TOOLS.map(([id, icon, label, key]) => <Tooltip key={id} content={`${label} (${key})`}><RoundButton icon={icon} label={label} size="md" active={tool === id} onClick={() => store.setTool(id)} /></Tooltip>)}
-        <RoundMenu icon="plus" label="Insert a section, grid, heading, navigation…" size="md" align="start">
+        <RoundMenu icon="plus" label="Insert a section, grid, heading, component…" size="md" align="start">
           {PRESETS.map((p) => <MenuChoice key={p.id} onSelect={() => store.insertPreset(p.id)}>{p.label}</MenuChoice>)}
+          {comps.length > 0 && <div className="mx-2 mt-1 border-t border-line px-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted">My components</div>}
+          {comps.map((c) => <MenuChoice key={c.id} onSelect={() => store.insertTree(c.tree)}>{c.name}</MenuChoice>)}
+          <div className="mx-2 mt-1 border-t border-line" />
+          <MenuChoice onSelect={() => setSaving(true)}>Save selection as component…</MenuChoice>
+          {comps.length > 0 && <MenuChoice onSelect={() => setRemoving(true)}>Delete a component…</MenuChoice>}
         </RoundMenu>
+        {saving && <ComponentDialog store={store} onClose={(saved) => { setSaving(false); if (saved) loadComps(); }} />}
+        {removing && <RemoveComponents comps={comps} store={store} onClose={() => { setRemoving(false); loadComps(); }} />}
         <span className="mx-1 h-6 w-px bg-line" aria-hidden="true" />
         {[['desktop', 'monitor'], ['tablet', 'tablet'], ['mobile', 'phone']].map(([id, icon]) => <Tooltip key={id} content={`${BREAKPOINTS[id].label}${BREAKPOINTS[id].max ? ` (up to ${BREAKPOINTS[id].max}px)` : ''}`}><RoundButton icon={icon} label={`Edit ${BREAKPOINTS[id].label.toLowerCase()}`} size="md" active={bp === id} onClick={() => store.setBreakpoint(id)} /></Tooltip>)}
       </div>

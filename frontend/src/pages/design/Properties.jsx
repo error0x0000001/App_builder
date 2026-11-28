@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/Input.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Textarea } from '../../components/ui/Textarea.jsx';
+import { MotionSection } from './Motion.jsx';
 import { useArtboardIndex, useBreakpoint, useProject, useSelection, useTokenList, useVersion } from './store.js';
 
 const Section = ({ title, children, action }) => (
@@ -94,6 +95,7 @@ function ElementProps({ store, meta, rows: base }) {
           </Section>
         );
       })}
+      <MotionSection store={store} rows={base} />
     </>
   );
 }
