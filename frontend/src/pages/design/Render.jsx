@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
-import { artboardStyle, assetFamily, atBreakpoint, elementStyle, mediaUrl } from '@app/shared';
+import { artboardStyle, assetFamily, atBreakpoint, elementStyle, arcLetterStyle, arcLetters, mediaUrl } from '@app/shared';
 import { useAb, useAssets, useBreakpoint, useEl, useKids } from './store.js';
 
 /** In-place text editing: a plain contentEditable box (not a form control) that selects its text, commits on blur, cancels on Escape. */
@@ -32,10 +32,12 @@ export const ElementView = memo(function ElementView({ store, id, tokens, parent
   const editing = useSyncExternalStore((cb) => store.on('editing', cb), () => store.editingId === id);
   if (!el0) return null;
   const el = atBreakpoint(el0, bp);
-  if (el.hidden) return null;
-  const style = { ...elementStyle(el0, tokens, parentLayout, bp, store.assets), ...(preview ? {} : { userSelect: 'none' }) };
+  const ghost = el.hidden && (el.motion?.rules ?? []).some((x) => x.on === 'toggle');
+  if (el.hidden && !ghost) return null;
+  const style = { ...elementStyle(el0, tokens, parentLayout, bp, store.assets, { editor: !preview }), ...(preview ? {} : { userSelect: 'none' }), ...(ghost && !preview ? { opacity: 0.4, outline: '1px dashed var(--accent)' } : {}) };
   if (preview && el.linkTo) style.cursor = 'pointer';
   const common = { 'data-el-id': id, 'data-kind': el.kind, 'data-container': el.kind === 'frame' ? '1' : undefined, style, onClick: preview && el.linkTo ? (e) => { e.stopPropagation(); onLink?.(el.linkTo); } : undefined };
+  if (el.kind === 'text' && el.curve > 0 && !editing) return <div {...common} role="img" aria-label={el.text}>{arcLetters(el.text, el.curve).map((l, i) => <span key={i} aria-hidden="true" style={arcLetterStyle(l.deg)}>{l.ch}</span>)}</div>;
   if (el.kind === 'text' || el.kind === 'button') {
     return <div {...common}>{editing ? <Editable value={el.text} onCommit={(text) => { store.setEditing(null); if (text !== el.text) store.set([id], { text }); }} onCancel={() => store.setEditing(null)} /> : el.text}</div>;
   }
@@ -43,7 +45,7 @@ export const ElementView = memo(function ElementView({ store, id, tokens, parent
   if (el.kind === 'video') return url ? <video {...common} src={url} poster={mediaUrl(el.poster, store.assets) || undefined} muted loop playsInline preload="metadata" autoPlay={Boolean(preview && el.autoplay)} controls={Boolean(preview && !el.autoplay)} draggable={false} /> : <div {...common} role="img" aria-label={el.alt} />;
   if (el.kind === 'image' && url) return <img {...common} src={url} alt={el.alt} draggable={false} />;
   if (el.kind === 'image') return <div {...common} role="img" aria-label={el.alt} />;
-  return <div {...common}>{kids.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={el.kind === 'frame' && el.motion?.loop?.effect === 'marquee' ? 'marquee' : el.layout} preview={preview} onLink={onLink} />)}</div>;
+  return <div {...common}>{kids.map((c) => <ElementView key={c} store={store} id={c} tokens={tokens} parentLayout={el.kind === 'frame' && el.repeat > 1 ? 'marquee' : el.layout} preview={preview} onLink={onLink} />)}</div>;
 });
 
 /** One artboard: its title strip (the handle for moving it) and its frame, with the elements inside. Off-screen artboards skip layout and paint by themselves. */

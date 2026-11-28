@@ -266,26 +266,29 @@ describe('websites: responsive pages, publishing and the public site', () => {
   });
 });
 
-describe('motion and components', () => {
-  it('stores validated motion, renders it as script-free CSS, and keeps reusable components', async () => {
+describe('interaction rules and components', () => {
+  const R = (o) => ({ duration: 700, delay: 0, easing: 'smooth', ...o });
+  it('stores validated rules, renders them as script-free CSS, and keeps reusable components', async () => {
     const c = await boss(); const p = await create(c, { title: 'Motion', preset: 'website' });
     const ab = (await doc(c, p.id)).artboards[0];
-    const strip = randomUUID(); const t1 = randomUUID(); const t2 = randomUUID();
-    const enter = { effect: 'up', on: 'scroll', duration: 700, delay: 0, easing: 'smooth', distance: 40 };
+    const strip = randomUUID(); const track = randomUUID(); const t1 = randomUUID(); const t2 = randomUUID();
+    const up = R({ on: 'view', from: { opacity: 0, y: 40 } });
     assert.equal((await ops(c, p.id, [
-      { op: 'element.add', id: strip, artboardId: ab.id, kind: 'frame', set: { layout: 'row', widthMode: 'fill', heightMode: 'hug', gap: 40, motion: { loop: { effect: 'marquee', duration: 12000 }, stagger: 80 } } },
-      { op: 'element.add', id: t1, artboardId: ab.id, parentId: strip, kind: 'text', set: { text: 'ONE', widthMode: 'hug', motion: { enter, hover: { scale: 1.05, lift: true }, parallax: 40 } } },
-      { op: 'element.add', id: t2, artboardId: ab.id, parentId: strip, kind: 'text', set: { text: 'TWO', widthMode: 'hug', motion: { enter } } },
+      { op: 'element.add', id: strip, artboardId: ab.id, kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'hug', clip: true, motion: { rules: [R({ on: 'view', each: 'children', stagger: 80, from: { opacity: 0 } })] } } },
+      { op: 'element.add', id: track, artboardId: ab.id, parentId: strip, kind: 'frame', set: { layout: 'row', widthMode: 'hug', gap: 40, repeat: 2, motion: { rules: [R({ on: 'loop', duration: 12000, easing: 'linear', from: { x: 0 }, to: { x: '-50%' } })] } } },
+      { op: 'element.add', id: t1, artboardId: ab.id, parentId: track, kind: 'text', set: { text: 'ONE', widthMode: 'hug', motion: { rules: [up, R({ on: 'hover', duration: 300, set: { scale: 1.05, lift: true } }), R({ on: 'scroll', easing: 'linear', range: 'cover', from: { y: 40 }, to: { y: -40 } })] } } },
+      { op: 'element.add', id: t2, artboardId: ab.id, kind: 'text', set: { text: 'Big words here', split: 'words', motion: { rules: [R({ on: 'view', each: 'words', stagger: 70, from: { opacity: 0, y: 30 } })] } } },
     ])).status, 200);
-    for (const bad of [{ enter: { ...enter, effect: 'explode' } }, { enter: { ...enter, duration: 10 } }, { loop: { effect: 'spin', duration: 5 } }, { hover: { scale: 9 } }, { onclick: 'x' }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: t1, set: { motion: bad } }])).status, 400, JSON.stringify(bad));
-    const edit = await ops(c, p.id, [{ op: 'element.set', id: t2, set: { motion: {} } }]); assert.equal(edit.status, 200);
-    assert.equal((await ops(c, p.id, edit.body.inverse)).status, 200, 'undo restores motion');
-    assert.deepEqual((await doc(c, p.id)).elements.find((e) => e.id === t2).motion, { enter });
+    for (const bad of [{ rules: [R({ on: 'explode' })] }, { rules: [R({ on: 'view', from: { opacity: 3 } })] }, { rules: [R({ on: 'loop', duration: 5 })] }, { rules: [R({ on: 'hover', set: { x: 'wide' } })] }, { rules: [R({ on: 'view', from: { fill: 'token:nope' } })] }, { onclick: 'x' }, { rules: [R({ on: 'view', each: 'everything' })] }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: t1, set: { motion: bad } }])).status, 400, JSON.stringify(bad));
+    assert.equal((await ops(c, p.id, [{ op: 'element.set', id: t1, set: { split: 'sentences' } }])).status, 400);
+    const edit = await ops(c, p.id, [{ op: 'element.set', id: t1, set: { motion: {} } }]); assert.equal(edit.status, 200);
+    assert.equal((await ops(c, p.id, edit.body.inverse)).status, 200, 'undo restores the rules');
+    assert.equal((await doc(c, p.id)).elements.find((e) => e.id === t1).motion.rules.length, 3);
     const html = (await c.get(`${D}/projects/${p.id}/site-preview`)).body.html;
-    for (const part of ['@keyframes mv-up', '@keyframes mv-marquee', 'animation-timeline:view()', 'prefers-reduced-motion', ':hover{', 'aria-hidden="true"']) assert.ok(html.includes(part), part);
+    for (const part of ['@keyframes', 'animation-timeline:view()', 'prefers-reduced-motion', ':hover{', 'aria-hidden="true"', 'class="p"', 'translate:-50% 0']) assert.ok(html.includes(part), part);
     assert.ok(!/<script/i.test(html));
     // components
-    const tree = { kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'hug', motion: { enter } }, children: [{ kind: 'text', set: { text: 'Card' } }] };
+    const tree = { kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'hug', motion: { rules: [up] } }, children: [{ kind: 'text', set: { text: 'Card' } }] };
     const made = await c.post(`${D}/projects/${p.id}/components`, { name: 'Card', tree }); assert.equal(made.status, 201);
     assert.equal((await c.post(`${D}/projects/${p.id}/components`, { name: 'Bad', tree: { kind: 'nope', set: {} } })).status, 400);
     assert.equal((await c.post(`${D}/projects/${p.id}/components`, { name: 'Bad2', tree: { kind: 'frame', set: { x: 'a' } } })).status, 400);
@@ -316,19 +319,22 @@ describe('assets: images, video and fonts', () => {
     const other = await boss(); assert.equal((await other.delete(`${D}/projects/${p.id}/assets/${img.id}`)).status, 404);
     // use them
     const a = randomUUID(); const v = randomUUID(); const t = randomUUID(); const bar = randomUUID(); const pin = randomUUID(); const track = randomUUID();
+    const Rr = (o) => ({ duration: 700, delay: 0, easing: 'smooth', ...o });
     const r = await ops(c, p.id, [
       { op: 'element.add', id: a, artboardId: ab.id, kind: 'image', set: { src: `asset:${img.id}`, widthMode: 'fill', heightMode: 'fixed', h: 300, alt: 'Hero' } },
-      { op: 'element.add', id: v, artboardId: ab.id, kind: 'video', set: { src: `asset:${vid.id}`, poster: `asset:${img.id}`, autoplay: true, widthMode: 'fill' } },
-      { op: 'element.add', id: t, artboardId: ab.id, kind: 'text', set: { text: 'Big words here', fontFamily: `asset:${font.id}`, widthMode: 'fill', heightMode: 'hug', motion: { enter: { effect: 'up', on: 'scroll', duration: 800, delay: 0, easing: 'smooth', distance: 40, by: 'word', wordDelay: 70 } } } },
-      { op: 'element.add', id: bar, artboardId: ab.id, kind: 'frame', set: { layout: 'row', widthMode: 'fill', heightMode: 'hug', sticky: true, menu: true, fill: 'token:ink', color: 'token:surface' } },
-      { op: 'element.add', id: pin, artboardId: ab.id, kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'screen', h: 300, motion: { pin: true } } },
-      { op: 'element.add', id: track, artboardId: ab.id, parentId: pin, kind: 'frame', set: { layout: 'row', widthMode: 'hug', heightMode: 'screen', h: 100, sticky: true, motion: { hscroll: true } } },
+      { op: 'element.add', id: v, artboardId: ab.id, kind: 'video', set: { src: `asset:${vid.id}`, poster: `asset:${img.id}`, autoplay: true, widthMode: 'fill', position: 'absolute', insetTop: 0, insetLeft: 0 } },
+      { op: 'element.add', id: t, artboardId: ab.id, kind: 'text', set: { text: 'Big words here', fontFamily: `asset:${font.id}`, widthMode: 'fill', heightMode: 'hug', split: 'words', motion: { rules: [Rr({ on: 'view', each: 'words', stagger: 70, from: { opacity: 0, y: 30 } })] } } },
+      { op: 'element.add', id: bar, artboardId: ab.id, kind: 'frame', set: { layout: 'row', widthMode: 'fill', heightMode: 'hug', position: 'sticky', toggleScope: true, fill: 'token:ink' } },
+      { op: 'element.add', id: randomUUID(), artboardId: ab.id, parentId: bar, kind: 'text', set: { text: 'Menu', toggler: true } },
+      { op: 'element.add', id: pin, artboardId: ab.id, kind: 'frame', set: { layout: 'column', widthMode: 'fill', heightMode: 'screen', h: 300 } },
+      { op: 'element.add', id: track, artboardId: ab.id, parentId: pin, kind: 'frame', set: { layout: 'row', widthMode: 'hug', heightMode: 'screen', h: 100, position: 'sticky', motion: { rules: [Rr({ on: 'scroll', easing: 'linear', range: 'contain', levels: 1, from: { x: 0 }, to: { x: 'end' } })] } } },
+      { op: 'element.add', id: randomUUID(), artboardId: ab.id, kind: 'text', set: { text: 'HOW WE CAN HELP / ', curve: 360, w: 300 } },
     ]);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    for (const bad of [{ src: 'asset:nope' }, { fontFamily: 'asset:bad' }, { heightMode: 'tall' }, { fit: 'stretch' }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: a, set: bad }])).status, 400, JSON.stringify(bad));
+    for (const bad of [{ src: 'asset:nope' }, { fontFamily: 'asset:bad' }, { heightMode: 'tall' }, { fit: 'stretch' }, { position: 'floating' }, { curve: 400 }, { repeat: 9 }]) assert.equal((await ops(c, p.id, [{ op: 'element.set', id: a, set: bad }])).status, 400, JSON.stringify(bad));
     assert.equal((await c.delete(`${D}/projects/${p.id}/assets/${img.id}`)).status, 400, 'in use');
     const html = (await c.get(`${D}/projects/${p.id}/site-preview`)).body.html;
-    for (const part2 of [`src="${img.url}"`, `<video`, `poster="${img.url}"`, 'autoplay muted loop playsinline', '@font-face', 'class="w"', 'position:sticky', 'height:300vh', 'view-timeline:--p', 'mv-hscroll', 'type="checkbox"', '@view-transition']) assert.ok(html.includes(part2), part2);
+    for (const part2 of [`src="${img.url}"`, `<video`, `poster="${img.url}"`, 'autoplay muted loop playsinline', '@font-face', 'class="p"', 'position:sticky', 'height:300vh', 'view-timeline:--t0', 'animation-timeline:--t0', 'type="checkbox"', '<label for=', 'rotate(', '@view-transition']) assert.ok(html.includes(part2), part2);
     assert.ok(!/<script/i.test(html));
     // published pages serve the same files and allow them in the CSP
     const slug = `media-${randomUUID().slice(0, 8)}`; assert.equal((await c.post(`${D}/projects/${p.id}/publish`, { slug })).status, 200);

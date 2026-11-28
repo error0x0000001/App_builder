@@ -490,6 +490,7 @@ class Batch {
   async #checkElementSet(i, kind, set) {
     await this.checkColors(i, set, ['fill', 'stroke', 'color', 'fill2', 'hoverFill', 'hoverColor']);
     for (const r of Object.values(set.responsive ?? {})) await this.checkColors(i, r, ['fill', 'color']);
+    for (const rule of set.motion?.rules ?? []) for (const st of [rule.from, rule.to, rule.set]) if (st) await this.checkColors(i, st, ['fill', 'color']);
     await this.checkLink(i, set);
     const lays = [set.layout, ...Object.values(set.responsive ?? {}).map((r) => r.layout)].filter((l) => l && l !== 'absolute');
     if (lays.length && !ELEMENT_KINDS[kind].container) throw bad(i, 'Only a frame can lay out its content');
@@ -520,7 +521,7 @@ class Batch {
   async element_set(i, { id, set }) {
     const keys = Object.keys(set);
     if (!keys.length) { await this.element(i, id); return; }
-    if (set.layout || set.tag || set.responsive) await this.#checkElementSet(i, (await this.parentInfo(i, id)).kind, set);
+    if (set.layout || set.tag || set.responsive || set.motion) await this.#checkElementSet(i, (await this.parentInfo(i, id)).kind, set);
     else { await this.checkColors(i, set, ['fill', 'stroke', 'color', 'fill2', 'hoverFill', 'hoverColor']); await this.checkLink(i, set); }
     // one statement: the self-join sees the row as it was before the update, which is exactly what the inverse needs
     const old = await this.one(sql`update design_elements e set ${sql.join(keys.map((k) => sql`${col(k)} = ${set[k]}`), sql`, `)} from design_elements o where o.id = e.id and e.id = ${id} and e.project_id = ${this.pid} returning ${sql.join(keys.map((k) => sql`o.${col(k)} as ${col(k)}`), sql`, `)}`);

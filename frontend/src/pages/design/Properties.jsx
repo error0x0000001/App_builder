@@ -110,7 +110,7 @@ function ElementProps({ store, meta, rows: base }) {
   const hasLayout = frames && rows.every((r) => r.layout && r.layout !== 'absolute');
   const isGrid = frames && rows.every((r) => r.layout === 'grid');
   const overridden = bp !== 'desktop' ? [...new Set(base.flatMap((r) => Object.keys(r.responsive?.[bp] ?? {})))] : [];
-  const hide = (p, g) => (g === 'layout' && !frames) || (['gap', 'alignItems', 'justify', 'wrap'].includes(p) && !hasLayout) || (p === 'padding' && !hasLayout && !rows.every((r) => r.kind === 'button')) || (p === 'columns' && !isGrid) || (['x', 'y', 'rotation'].includes(p) && rows.every((r) => store.elements.get(r.id)?.parentId ? store.elements.get(store.elements.get(r.id).parentId).layout !== 'absolute' : store.artboards.get(store.elements.get(r.id)?.artboardId)?.layout === 'column'));
+  const hide = (p, g) => (['insetTop', 'insetRight', 'insetBottom', 'insetLeft'].includes(p) && !rows.every((r) => r.position !== 'flow')) || (['curve'].includes(p) && false) || (g === 'layout' && !frames) || (['gap', 'alignItems', 'justify', 'wrap'].includes(p) && !hasLayout) || (p === 'padding' && !hasLayout && !rows.every((r) => r.kind === 'button')) || (p === 'columns' && !isGrid) || (['x', 'y', 'rotation'].includes(p) && rows.every((r) => store.elements.get(r.id)?.parentId ? store.elements.get(store.elements.get(r.id).parentId).layout !== 'absolute' : store.artboards.get(store.elements.get(r.id)?.artboardId)?.layout === 'column'));
   return (
     <>
       <Section title={kinds.length === 1 ? first.label : `${rows.length} elements`} action={<span className="text-xs text-muted">{rows.length === 1 ? rows[0].name || '' : ''}</span>}>
