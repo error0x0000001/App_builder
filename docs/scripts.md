@@ -7,7 +7,7 @@ Here that is one thing: **code with a trigger**.
 ## Triggers
 | Trigger | Runs | NocoBase | Odoo |
 |---|---|---|---|
-| `button` / `manual` | when a record button (behaviour "Runs a script") is clicked, or from the Test run panel | custom action trigger | server action |
+| `manual` | only from the Test run panel (optionally against a record) | — | server action |
 | `before_create/update/delete` | inline, inside the save; may change values or `reject("…")` | request interception / sync collection trigger | `create`/`write` override, `on_*` pre |
 | `after_create/update/delete` | queued on pg-boss `scripts-run` after commit (inline when `SCRIPTS_INLINE`) | async collection trigger | `base_automation` on_create / on_write / on_unlink |
 | `schedule` | pg-boss `scripts-cron`, 5-field cron + time zone + workspace | schedule trigger (static) | time based |
@@ -28,7 +28,7 @@ Tables: `scripts`, `script_runs`, `block_actions.script_id` (migration 0053).
 
 ## UI
 `/app/scripts` (admin): list, code editor with live syntax check, Trigger tab, Test run, Runs. Studio → block → Buttons → "When clicked" → Runs a script.
-A script's returned `{ message }` is shown under the button.
+**Buttons do not run scripts.** A click must stay cheap, so buttons run generic server actions instead (set values, next stage, create-or-update by key fields, with `{{user.id}}`, `{{today}}`, `{{this.field}}` variables) and a visibility rule decides when each is available. Custom logic that must run on a save is a before/after trigger on the object.
 
 ## Not built
 Date-field schedules (cron only), inbound webhook trigger, approvals/manual-task pauses, per-script secrets, versioned code.

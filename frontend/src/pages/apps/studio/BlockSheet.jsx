@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { appsApi, objectsApi, scriptsApi } from '../../../api/endpoints.js';
+import { appsApi, objectsApi } from '../../../api/endpoints.js';
 import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Icon } from '../../../components/ui/Icon.jsx';
@@ -16,20 +16,6 @@ import { Textarea } from '../../../components/ui/Textarea.jsx';
 import { ErrorBox } from '../../setup/objects/shared.jsx';
 import { useApp, useStudio } from '../useApps.js';
 import { useParams } from 'react-router-dom';
-
-/** What a button does: its default, or run a script (code with a trigger — see Scripts). */
-function BehaviorRow({ a, send }) {
-  const scripts = useQuery({ queryKey: ['scripts'], queryFn: scriptsApi.list, staleTime: 30_000 });
-  const options = (scripts.data?.scripts ?? []).filter((x) => x.triggerKind === 'button').map((x) => ({ value: x.id, label: x.name + (x.enabled ? '' : ' (off)') }));
-  const running = a.behavior === 'script';
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      <Select aria-label="When clicked" options={[{ value: 'default', label: 'Does its usual thing' }, { value: 'script', label: 'Runs a script' }, { value: 'update_record', label: 'Updates the record' }, { value: 'next_stage', label: 'Moves to the next stage' }]} value={a.behavior ?? 'default'} onChange={(behavior) => send(() => appsApi.updateAction(a.id, { behavior, ...(behavior !== 'script' ? { scriptId: null } : {}) }))} />
-      {running && <Select aria-label="Script" placeholder={options.length ? 'Choose a script' : 'No button scripts yet — create one in Scripts'} options={options} value={a.scriptId ?? ''} onChange={(v) => send(() => appsApi.updateAction(a.id, { scriptId: v || null }))} />}
-    </div>
-  );
-}
-
 
 const move = (list, i, d) => { const n = [...list]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; };
 
@@ -124,7 +110,6 @@ function ActionScope({ block, kind, meta, send, scope }) {
               <Select aria-label="Style" options={meta.actionStyles} value={a.style} onChange={(style) => send(() => appsApi.updateAction(a.id, { style }))} />
               <Select aria-label="Opens" options={meta.openModes} value={a.openMode} onChange={(openMode) => send(() => appsApi.updateAction(a.id, { openMode }))} />
             </div>
-            <BehaviorRow a={a} send={send} />
             {a.openMode !== 'none' && ['view', 'edit', 'add_new', 'duplicate', 'custom'].includes(a.kind) && <Select aria-label="Opens page" options={[{ value: '', label: 'Its own page (created for this button)' }, ...pages.map((r) => ({ value: r.id, label: r.title }))]} value={a.popupRouteId ?? ''} onChange={(v) => send(() => appsApi.updateAction(a.id, { popupRouteId: v || null }))} hint="Open a details page you designed instead of a page of its own." />}
             <Switch label="Hidden" checked={a.hidden} onChange={(e) => send(() => appsApi.updateAction(a.id, { hidden: e.target.checked }))} />
           </div>

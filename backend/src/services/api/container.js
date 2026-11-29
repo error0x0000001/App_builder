@@ -110,7 +110,7 @@ export function createContainer({ boss }) {
   const records = new RecordService({ db, repos, objectDefs, sequences, access, cache });
   appService.records = records; // blocks read real rows once an object has a record table
   const scripts = new ScriptService({ db, repos, records, objectDefs, cache, boss, notifier, allowPrivateHosts: config.INTEGRATIONS_ALLOW_PRIVATE_HOSTS, inline: config.SCRIPTS_INLINE, logger });
-  records.scripts = scripts; appService.scripts = scripts;
+  records.scripts = scripts;
   const setupRecords = new RecordsService({ cache, adapters: { ...createSetupAdapters({ db, tenants, invitations, sessions, repos, access, addonsEnabled: Boolean(addons) }), ...createAccessLists({ repos, cache, access, security: securityPolicy, addons }) } });
   const drive = new DriveService({
     db, storage: new LocalStorageDriver(config.STORAGE_DIR), cache, secret: config.JWT_SECRET,

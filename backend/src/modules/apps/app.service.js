@@ -409,7 +409,7 @@ export class AppService {
     const kind = BLOCK_KINDS[block.kind]; const a = ACTION_KINDS.find((x) => x.id === body.kind);
     if (!a) throw new ValidationError({ kind: 'Unknown button' });
     if (!kind.actions[body.scope]?.includes(body.kind)) throw new ValidationError({ kind: `A ${kind.label.toLowerCase()} can’t have a ${a.label.toLowerCase()} button ${body.scope === 'row' ? 'on each row' : 'in its toolbar'}` });
-    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle, behavior: body.behavior, scriptId: body.scriptId });
+    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle, behavior: body.behavior });
     await this.#changed(tenantId, userId, 'action-add', `Added a ${a.label.toLowerCase()} button`);
     return created;
   }
@@ -450,6 +450,22 @@ export class AppService {
    * and "next stage". Opening a form is the popup's job; a form's own Submit saves through the records API. Permissions are the records',
    * so a person who may not delete can't delete from a button either.
    */
+  /** The values a button sets may use variables, filled in here on the server: {{user.id}}, {{user.role}}, {{now}}, {{today}} and {{this.<field>}} (the record it was clicked on). */
+  static resolveAssign(assign, { who, record }) {
+    const out = {};
+    for (const [k, v] of Object.entries(assign ?? {})) {
+      out[k] = typeof v === 'string' ? v.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, ref) => {
+        if (ref === 'user.id') return who?.userId ?? '';
+        if (ref === 'user.role') return who?.role ?? '';
+        if (ref === 'now') return new Date().toISOString();
+        if (ref === 'today') return new Date().toISOString().slice(0, 10);
+        if (ref.startsWith('this.')) { const x = record?.values?.[ref.slice(5)]; return x === null || x === undefined ? '' : String(x); }
+        return '';
+      }) : v;
+    }
+    return out;
+  }
+
   /** What a button's linkage rules say about one record (NocoBase's action linkage rules): hidden / disabled by a condition on the record, the user and the time. */
   static linkageState(action, values, who) {
     const state = {};
@@ -475,17 +491,25 @@ export class AppService {
   async #runAction({ tenantId, action, who, body }) {
     if (!this.records) throw new ValidationError({ action: 'Records are not available' });
     const raw = await this.r.block(tenantId, action.blockId);
-    if (action.behavior === 'script') { // NocoBase's custom-action trigger, as a script: for one record, several, or none
-      if (!this.scripts || !action.scriptId) throw new ValidationError({ action: 'This button has no script' });
-      const out = await this.scripts.runNow({ tenantId, id: action.scriptId, who, recordIds: [...new Set(body.recordIds ?? (body.recordId ? [body.recordId] : []))], trigger: 'button' });
-      if (!out.ok) throw new ValidationError({ script: out.error.message });
-      return { done: 1, result: out.value ?? null };
-    }
     const objectId = await this.#actionObject(tenantId, raw);
     if (!objectId) throw new ValidationError({ action: 'This button has no object to act on' });
-    if (!(await this.records.hasTable(objectId))) throw new ValidationError({ action: 'There are no records yet' });
+    const hasTable = await this.records.hasTable(objectId);
+    if (!hasTable && action.behavior !== 'upsert') throw new ValidationError({ action: 'There are no records yet' }); // an upsert creates the first record (and with it the table)
     const ctx = { tenantId, ...who };
     const ids = [...new Set(body.recordIds ?? (body.recordId ? [body.recordId] : []))];
+    if (action.behavior === 'upsert') { // create or update by key fields, e.g. one "daily summary" per day: find a record whose key fields equal these values, else create it
+      const keys = action.matchFields ?? [];
+      if (!keys.length) throw new ValidationError({ matchFields: 'Choose the fields that identify the record' });
+      if (!Object.keys(action.assign ?? {}).length) throw new ValidationError({ action: 'Choose the values this button sets' });
+      const rec = ids[0] && hasTable ? await this.records.get(ctx, objectId, ids[0]) : null;
+      const values = AppService.resolveAssign(action.assign, { who, record: rec });
+      const blank = keys.filter((k) => values[k] === undefined || values[k] === null || values[k] === '');
+      if (blank.length) throw new ValidationError({ matchFields: `Give a value for ${blank.join(', ')}` });
+      const filter = { op: 'and', conditions: keys.map((k) => ({ ref: `this.${k}`, operator: 'eq', value: values[k] })) };
+      const found = hasTable ? await this.records.list(ctx, objectId, { pageSize: 1, filter, dir: 'desc' }) : { items: [] };
+      if (found.items[0]) { await this.records.update(ctx, objectId, found.items[0].id, values); return { done: 1, updated: [found.items[0].id] }; }
+      const made = await this.records.create(ctx, objectId, values); return { done: 1, created: [made.id] };
+    }
     if (!ids.length && action.kind !== 'delete') { const latest = await this.records.latestId(ctx, objectId); if (latest) ids.push(latest); } // a page opened without a record (Studio preview) acts on the newest one, like its blocks show
     if (!ids.length) throw new ValidationError({ recordId: 'Choose a record' });
     if (action.kind === 'delete') { for (const id of ids) await this.records.remove(ctx, objectId, id); return { done: ids.length }; }
@@ -500,7 +524,11 @@ export class AppService {
     }
     if (action.behavior === 'update_record') {
       if (!Object.keys(action.assign ?? {}).length) throw new ValidationError({ action: 'Choose the values this button sets' });
-      for (const id of ids) await this.records.update(ctx, objectId, id, action.assign);
+      const usesRecord = Object.values(action.assign).some((v) => typeof v === 'string' && v.includes('{{this.'));
+      for (const id of ids) {
+        const rec = usesRecord ? await this.records.get(ctx, objectId, id) : null;
+        await this.records.update(ctx, objectId, id, AppService.resolveAssign(action.assign, { who, record: rec }));
+      }
       return { done: ids.length };
     }
     if (action.behavior === 'next_stage') {
@@ -629,8 +657,6 @@ export class AppService {
       const target = await this.r.route(tenantId, body.popupRouteId); const tab = await this.#tab(tenantId, current.tabId);
       if (!target || target.appId !== tab.appId || !['page', 'popup'].includes(target.type)) throw new ValidationError({ popupRouteId: 'Choose a page of this app' });
     }
-    if (body.scriptId) await this.scripts?.get(tenantId, body.scriptId).catch(() => { throw new ValidationError({ scriptId: 'Unknown script' }); });
-    if (body.behavior === 'script' && !(body.scriptId ?? current.scriptId)) throw new ValidationError({ scriptId: 'Choose the script this button runs' });
     if (body.assign) {
       const blockRow = await this.r.block(tenantId, current.blockId); const objectId = await this.#actionObject(tenantId, blockRow);
       const keys = new Set(objectId ? (await this.objectDefs.get(tenantId, objectId)).fields.filter((f) => f.active).map((f) => f.key) : []);

@@ -43,7 +43,7 @@ export function ActionBar({ actions, size = 'sm', className, recordId = null, bl
     if (a.kind === 'print') return window.print();
     if (a.kind === 'export' && blockId) return download(a);
     if (a.kind === 'delete') { if (!UUID.test(recordId ?? '')) { setError('Open or select a record first'); return; } setConfirm(a); return; }
-    if (a.kind === 'duplicate' || a.behavior === 'update_record' || a.behavior === 'next_stage' || a.behavior === 'script') return serve(a, UUID.test(recordId ?? '') ? { recordId } : {});
+    if (a.kind === 'duplicate' || a.behavior === 'update_record' || a.behavior === 'next_stage' || a.behavior === 'upsert') return serve(a, UUID.test(recordId ?? '') ? { recordId } : {});
     if (a.openMode === 'none') return;
     let routeId = a.popupRouteId;
     if (!routeId && admin) {

@@ -21,8 +21,7 @@ import { ConditionBuilder, buildRefOptions } from '../setup/objects/ConditionBui
 import { ErrorBox } from '../setup/objects/shared.jsx';
 
 const TRIGGERS = [
-  { value: 'button', label: 'Button (a record button runs it)', group: 'Manual' },
-  { value: 'manual', label: 'Run by hand only', group: 'Manual' },
+  { value: 'manual', label: 'Run by hand only (Test run)', group: 'Manual' },
   { value: 'before_create', label: 'Before a record is created', group: 'Before save' },
   { value: 'before_update', label: 'Before a record is changed', group: 'Before save' },
   { value: 'before_delete', label: 'Before a record is deleted', group: 'Before save' },
@@ -32,12 +31,13 @@ const TRIGGERS = [
   { value: 'schedule', label: 'On a schedule (cron)', group: 'Time' },
 ];
 const needsObject = (k) => k.startsWith('before_') || k.startsWith('after_');
+const takesObject = (k) => needsObject(k) || k === 'manual'; // a manual script may name an object so Test run can use a record
 const STARTER = `// Runs on the server, as the person who triggered it.
 // db.find / db.get / db.create / db.update / db.delete · http.request · notify · reject("message") · console.log
 // \`record\` is the saved record, \`original\` what it was before, \`changes\` the fields that changed.
 return { message: 'Hello from a script' };
 `;
-const blank = () => ({ name: 'New script', description: '', code: STARTER, enabled: false, triggerKind: 'button', objectId: null, workspaceId: null, changedFields: [], preCondition: null, condition: null, cron: '', timezone: 'UTC', timeoutMs: 5000 });
+const blank = () => ({ name: 'New script', description: '', code: STARTER, enabled: false, triggerKind: 'manual', objectId: null, workspaceId: null, changedFields: [], preCondition: null, condition: null, cron: '', timezone: 'UTC', timeoutMs: 5000 });
 const statusTone = { success: 'success', ok: 'success', failed: 'error', error: 'error', rejected: 'warning' };
 
 function Runs({ id }) {
@@ -103,7 +103,7 @@ function Editor({ initial, onSaved, onDeleted }) {
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: form.name, description: form.description ?? '', code: form.code, enabled: form.enabled, triggerKind: form.triggerKind, objectId: needsObject(form.triggerKind) ? form.objectId : null, workspaceId: form.triggerKind === 'schedule' ? form.workspaceId : null, changedFields: form.changedFields, preCondition: form.preCondition, condition: form.condition, cron: form.triggerKind === 'schedule' ? form.cron : null, timezone: form.timezone || 'UTC', timeoutMs: form.timeoutMs };
+      const body = { name: form.name, description: form.description ?? '', code: form.code, enabled: form.enabled, triggerKind: form.triggerKind, objectId: takesObject(form.triggerKind) ? form.objectId : null, workspaceId: form.triggerKind === 'schedule' ? form.workspaceId : null, changedFields: form.changedFields, preCondition: form.preCondition, condition: form.condition, cron: form.triggerKind === 'schedule' ? form.cron : null, timezone: form.timezone || 'UTC', timeoutMs: form.timeoutMs };
       return isNew ? scriptsApi.create(body) : scriptsApi.update(initial.id, body);
     },
     onSuccess: ({ script }) => { setError(null); qc.invalidateQueries({ queryKey: ['scripts'] }); onSaved(script); },
@@ -132,14 +132,14 @@ function Editor({ initial, onSaved, onDeleted }) {
       {tab === 'trigger' && (
         <div className="max-w-3xl space-y-4">
           <Select label="When does it run?" options={TRIGGERS.map((t) => ({ value: t.value, label: `${t.group} · ${t.label}` }))} value={form.triggerKind} onChange={(v) => set({ triggerKind: v })} />
-          {needsObject(form.triggerKind) && (
+          {takesObject(form.triggerKind) && (
             <>
-              <Select label="Object" placeholder="Choose an object" options={(objects.data?.items ?? []).map((o) => ({ value: o.id, label: o.label }))} value={form.objectId ?? ''} onChange={(v) => set({ objectId: v || null, changedFields: [], preCondition: null, condition: null })} />
+              <Select label="Object" placeholder={needsObject(form.triggerKind) ? 'Choose an object' : 'None (optional)'} options={(objects.data?.items ?? []).map((o) => ({ value: o.id, label: o.label }))} value={form.objectId ?? ''} onChange={(v) => set({ objectId: v || null, changedFields: [], preCondition: null, condition: null })} />
               {updating && fields.length > 0 && (
                 <div><p className="mb-1.5 text-sm font-medium text-ink">Only when one of these changes <span className="font-normal text-muted">(none = any change)</span></p>
                   <div className="flex flex-wrap gap-1.5">{fields.map((f) => { const on = form.changedFields.includes(f.key); return <button type="button" key={f.id} onClick={() => set({ changedFields: on ? form.changedFields.filter((k) => k !== f.key) : [...form.changedFields, f.key] })} className={cn('rounded-full border px-2.5 py-1 text-xs font-medium', on ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:border-line-strong')}>{f.label}</button>; })}</div></div>
               )}
-              {meta.data && object.data && (
+              {needsObject(form.triggerKind) && meta.data && object.data && (
                 <>
                   {updating && <div><p className="mb-1.5 text-sm font-medium text-ink">Before the change, the record matched</p><ConditionBuilder value={form.preCondition} onChange={(v) => set({ preCondition: v })} meta={meta.data} refOptions={refOptions} /></div>}
                   <div><p className="mb-1.5 text-sm font-medium text-ink">{form.triggerKind.endsWith('_delete') ? 'Only when the record matches' : 'Only when the record now matches'}</p><ConditionBuilder value={form.condition} onChange={(v) => set({ condition: v })} meta={meta.data} refOptions={refOptions} /></div>

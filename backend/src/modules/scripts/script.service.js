@@ -22,7 +22,7 @@ const dto = (r) => ({
  *    return `{ values }` to change what is saved, or `reject(...)` / throw to refuse it;
  *  · AFTER (NocoBase's collection trigger, Odoo's on_create / on_write / on_unlink): queued and run by the worker, only when one of `changedFields` changed
  *    and the record matched `preCondition` before and `condition` after (Odoo's pre / post domains);
- *  · SCHEDULE (cron), BUTTON (a button runs it for the record(s) it was clicked for, or for none) and MANUAL (the editor's Run).
+ *  · SCHEDULE (cron) and MANUAL (the editor's Run, optionally against a record).
  * Every script runs in a WebAssembly sandbox (`sandbox.js`) and acts as the PERSON who caused it, through the same RecordService as the UI — so field
  * rules, validation and access all apply; schedules act as the person who last saved the script.
  */
@@ -45,7 +45,7 @@ export class ScriptService {
     return dto(r.rows[0]);
   }
   async #validate(tenantId, body) {
-    if (RECORD_TRIGGERS.includes(body.triggerKind) || body.triggerKind === 'button' && body.objectId) {
+    if (RECORD_TRIGGERS.includes(body.triggerKind) || body.triggerKind === 'manual' && body.objectId) {
       if (!body.objectId) throw new ValidationError({ objectId: 'Choose the object this script reacts to' });
       await this.objectDefs.get(tenantId, body.objectId).catch(() => { throw new ValidationError({ objectId: 'Unknown object' }); });
     }
@@ -230,7 +230,7 @@ export class ScriptService {
     return this.run({ script, ctx, trigger: 'schedule' });
   }
 
-  /** The editor's Run, and buttons: runs the script for a record (or none). */
+  /** The editor's Run: runs the script for a record (or none). */
   async runNow({ tenantId, id, who, recordId = null, recordIds = null, params = {}, trigger = 'manual' }) {
     const script = await this.get(tenantId, id);
     if (!script.enabled && trigger !== 'manual') throw new ValidationError({ script: 'This script is switched off' });

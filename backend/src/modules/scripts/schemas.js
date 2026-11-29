@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { boundedCondition } from '../objects/engine/conditions.js';
 
-export const TRIGGERS = ['manual', 'button', 'before_create', 'before_update', 'before_delete', 'after_create', 'after_update', 'after_delete', 'schedule'];
+export const TRIGGERS = ['manual', 'before_create', 'before_update', 'before_delete', 'after_create', 'after_update', 'after_delete', 'schedule'];
 export const RECORD_TRIGGERS = TRIGGERS.filter((t) => /^(before|after)_/.test(t));
 const uuid = z.string().uuid();
 const cron = z.string().trim().regex(/^(\S+\s+){4}\S+$/, 'A cron schedule has five fields, for example 0 9 * * 1');
