@@ -16,10 +16,6 @@ import { hasRole } from '@app/shared';
 export const NAV = {
   main: [
     { to: '/app', end: true, icon: 'home', label: 'Home' },
-    { to: '/app/members', icon: 'users', label: 'Members' },
-    { to: '/app/workspaces', icon: 'building', label: 'Workspaces', minRole: 'admin' },
-    { to: '/app/scripts', icon: 'code', label: 'Scripts', minRole: 'admin', bleed: true, panes: true },
-    { to: '/app/integrations', icon: 'layers', label: 'Integrations', minRole: 'admin' },
   ],
   groups: [
     { label: 'Documents', icon: 'folder', panel: 'documents', defaultOpen: true, items: [{ to: '/app/documents', icon: 'folder', label: 'Documents', bleed: true, panes: true }] },
@@ -37,9 +33,14 @@ export const NAV = {
       { to: '/app/deployments/credentials', icon: 'key', label: 'Git, registry & SSH', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
       { to: '/app/deployments/audit', icon: 'shield', label: 'Audit log', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
     ] },
-    { label: 'Account', icon: 'user', defaultOpen: true, items: [
-      { to: '/app/profile', icon: 'user', label: 'Profile', parent: { label: 'Settings', icon: 'settings' } },
-      { to: '/app/security', icon: 'shield', label: 'Security', parent: { label: 'Settings', icon: 'settings' } },
+    // Settings is one app: people, spaces, automation, connections and your own account live inside it (they are not separate sections).
+    { label: 'Settings', icon: 'settings', defaultOpen: true, items: [
+      { to: '/app/members', icon: 'users', label: 'Members' },
+      { to: '/app/workspaces', icon: 'building', label: 'Workspaces', minRole: 'admin' },
+      { to: '/app/scripts', icon: 'code', label: 'Scripts', minRole: 'admin', bleed: true, panes: true },
+      { to: '/app/integrations', icon: 'layers', label: 'Integrations', minRole: 'admin' },
+      { to: '/app/profile', icon: 'user', label: 'Profile', parent: { label: 'My account', icon: 'user' } },
+      { to: '/app/security', icon: 'shield', label: 'Security', parent: { label: 'My account', icon: 'user' } },
     ] },
   ],
   bottom: [
