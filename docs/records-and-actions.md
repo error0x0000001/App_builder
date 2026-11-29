@@ -41,7 +41,7 @@ Everything in the "Read in the source" column was read in the code (Odoo `odoo/o
 ## Bugs the measurements found (fixed)
 
 * `ORDER BY "f"` where the select list also has `"f"::text AS "f"` sorts by the **text copy** — a text sort that cannot use an index (and sorts numbers wrongly). Order by `t."f"`.
-* JIT compiled `LIMIT $1` pages (~500 ms each); the pool now sets `jit=off`.
+* ~~JIT~~ — **retracted.** I first blamed PostgreSQL's JIT for 600 ms page queries and set `jit=off`. Re-measured with warm caches (JIT on vs off, count and group-by over 2 M rows) there is no difference and no JIT section appears in the plans; the 600 ms was the text-sort bug above. The setting is removed.
 * Searching every text-typed column (including choice columns) forced a sequential scan; only indexed search fields are searched.
 * `ALTER TABLE … ADD COLUMN IF NOT EXISTS` takes an exclusive lock even when nothing is added; columns are checked first. Index builds on a big table never run inside a request (`RecordService.reindex`, `CREATE INDEX CONCURRENTLY`).
 * `AccessService` cached `Map`s; the cache stores JSON, so after a restart a Redis hit returned `{}` and every permission check failed. Plain objects now.
