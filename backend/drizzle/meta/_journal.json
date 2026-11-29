@@ -435,6 +435,13 @@
       "when": 1797247200000,
       "tag": "0061_home_apps_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797333600000,
+      "tag": "0062_home_single_layout",
+      "breakpoints": true
     }
   ]
 }

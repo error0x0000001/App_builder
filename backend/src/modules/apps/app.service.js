@@ -3,7 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
 import { evaluateCondition } from '../objects/engine/conditions.js';
-import { DEFAULT_HOME_LAYOUT, HOME_LAYOUTS, HOME_LAYOUT_IDS, homeLayoutCatalog } from './homeLayouts.js';
+import { HOME_LAYOUT } from './homeLayout.js';
 import { realBlockData } from './realData.js';
 import { andTrees, parseFilter } from '../records/filter.js';
 import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
@@ -28,13 +28,13 @@ export class AppService {
   get r() { return this.repos.apps; }
 
   meta() {
-    return { blockKinds: blockKindCatalog(), actionKinds: ACTION_KINDS, actionStyles: ACTION_STYLES, openModes: OPEN_MODES, icons: ICONS, colours: COLOURS, homeLayouts: homeLayoutCatalog() };
+    return { blockKinds: blockKindCatalog(), actionKinds: ACTION_KINDS, actionStyles: ACTION_STYLES, openModes: OPEN_MODES, icons: ICONS, colours: COLOURS };
   }
 
   // ---------------------------------------------------------------------------------------------------------- home
 
   /**
-   * The home dashboard: a page of a hidden system app (made on first visit), laid out from the default entry of `homeLayouts.js`. After that it is an ordinary Studio page.
+   * The home dashboard: a page of a hidden system app (made on first visit), laid out from `HOME_LAYOUT`. After that it is an ordinary Studio page.
    * Only the request that inserts the app builds the layout; a racing request waits for it.
    */
   async home({ tenantId, userId }) {
@@ -43,7 +43,7 @@ export class AppService {
     if (built) {
       const route = await this.r.createRoute({ tenantId, appId: app.id, type: 'page', title: 'Home', icon: 'home' });
       await this.#newPage(tenantId, route.id);
-      await this.#layoutHome({ tenantId, userId, routeId: route.id, layout: DEFAULT_HOME_LAYOUT });
+      await this.#layoutHome({ tenantId, userId, routeId: route.id });
     }
     for (let attempt = 0; attempt < 40; attempt += 1) {
       const route = (await this.r.routes(app.id)).find((r) => r.type === 'page');
@@ -56,20 +56,10 @@ export class AppService {
     return { appKey: app.key, routeId: route.id };
   }
 
-  /** Replaces the home page's blocks with one of the ready-made layouts (the owner's own arrangement is lost). */
-  async setHomeLayout({ tenantId, userId, layout }) {
-    if (!HOME_LAYOUT_IDS.includes(layout)) throw new ValidationError({ layout: 'Unknown layout' });
-    const { routeId } = await this.home({ tenantId, userId });
-    await this.#layoutHome({ tenantId, userId, routeId, layout });
-    await this.#changed(tenantId, userId, 'home-layout', `Home layout: ${layout}`);
-    return this.home({ tenantId, userId });
-  }
-
-  async #layoutHome({ tenantId, userId, routeId, layout }) {
-    const def = HOME_LAYOUTS.find((l) => l.id === layout) ?? HOME_LAYOUTS[0];
+  async #layoutHome({ tenantId, userId, routeId }) {
     const tab = (await this.r.tabs(routeId)).find((t) => t.kind === 'tab');
     await this.r.clearTab(tenantId, tab.id);
-    for (const cols of def.rows) {
+    for (const cols of HOME_LAYOUT) {
       const rowId = await this.r.createRow(tenantId, tab.id);
       for (const c of cols) {
         const columnId = await this.r.createColumn(tenantId, tab.id, rowId, c.width);

@@ -21,5 +21,4 @@ export const BLOCKS = {
   home_hero: lazy(() => import('./HomeHeroBlock.jsx')),
   home_apps: lazy(() => import('./HomeAppsBlock.jsx')),
   home_recent: lazy(() => import('./HomeRecentBlock.jsx')),
-  home_stats: lazy(() => import('./HomeStatsBlock.jsx')),
 };

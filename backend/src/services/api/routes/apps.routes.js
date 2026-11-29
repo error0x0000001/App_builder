@@ -31,7 +31,6 @@ export function appsRoutes({ tokens, membershipLookup, appService: apps, workspa
 
   router.get('/meta', (req, res) => res.json(apps.meta()));
   router.get('/home', async (req, res) => res.json(await apps.home({ tenantId: t(req), userId: u(req) })));
-  router.put('/home/layout', ...write, validate({ body: S.homeLayoutSchema }), async (req, res) => res.json(await apps.setHomeLayout({ tenantId: t(req), userId: u(req), ...req.valid.body })));
   router.get('/', async (req, res) => res.json(await apps.launcher(t(req), req.auth, req.membership, req.workspaceId)));
   router.get('/admin/all', admin, async (req, res) => res.json(await apps.adminApps(t(req))));
   router.post('/', ...write, validate({ body: S.appBodySchema }), async (req, res) => res.status(201).json({ app: await apps.createApp({ tenantId: t(req), userId: u(req), body: req.valid.body }) }));

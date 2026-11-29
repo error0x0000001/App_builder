@@ -270,7 +270,6 @@ export const appsApi = {
   meta: () => get('/apps/meta'),
   list: () => get('/apps'),
   home: () => get('/apps/home'),
-  setHomeLayout: (layout) => put('/apps/home/layout', { layout }),
   adminList: () => get('/apps/admin/all'),
   create: (body) => post('/apps', body),
   update: (key, body) => patch(`/apps/${key}`, body),
