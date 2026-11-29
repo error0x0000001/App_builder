@@ -3,6 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
 import { realBlockData } from './realData.js';
+import { andTrees, parseFilter } from '../records/filter.js';
 import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
@@ -635,7 +636,7 @@ export class AppService {
     // keyset, 1000 rows at a time, 100 000 at most — no OFFSET, so the last batch costs what the first did
     let cursor = null;
     for (let batch = 0; batch < 100; batch += 1) {
-      const out = await this.records.list(ctx, block.object.id, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', pageSize: 1000, cursor, related });
+      const out = await this.records.list(ctx, block.object.id, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', pageSize: 1000, cursor, related, filter: andTrees(block.dataScope ?? null, parseFilter(query.filter)) });
       const rows = await this.records.cells(ctx, out.items, fields);
       if (!rows.length) return;
       yield rows.map((r) => fields.map((f) => esc(flat(r.cells[f.key]))).join(',')).join('\r\n') + '\r\n';

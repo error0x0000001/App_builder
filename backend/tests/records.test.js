@@ -85,4 +85,36 @@ describe('records: one real table per object', () => {
     // block data now comes from the real rows, not the sample
     const data = (await c.get(`/apps/blocks/${b.id}/data`)).body; assert.equal(data.sample, false); assert.equal(data.rows.length, 1, JSON.stringify(data).slice(0, 300));
   });
+
+  it('filters like Odoo domains (facets AND, items inside a facet OR) and groups with aggregates', async () => {
+    const c = await boss(); const o = await deals(c); const R = `/records/${o.id}`;
+    const rows = [['Acme', '100', 'open', '2026-01-10'], ['Bolt', '250', 'won', '2026-01-25'], ['Cora', '50', 'won', '2026-02-03'], ['Dune', '400', 'open', '2026-03-09'], ['Eden', null, 'open', null]];
+    for (const [name, amount, stage, closed] of rows) await c.post(R, { values: { name, ...(amount ? { amount } : {}), stage, ...(closed ? { closed } : {}) } });
+    const f = (tree, extra = '') => c.get(`${R}?pageSize=50&filter=${encodeURIComponent(JSON.stringify(tree))}${extra}`);
+    const names = async (tree) => { const r = await f(tree); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.items.map((x) => x.values.name).sort(); };
+    const leaf = (field, operator, value) => ({ ref: `this.${field}`, operator, ...(value === undefined ? {} : { value }) });
+    assert.deepEqual(await names(leaf('stage', 'eq', 'won')), ['Bolt', 'Cora']);
+    assert.deepEqual(await names(leaf('amount', 'ne', '100')), ['Bolt', 'Cora', 'Dune', 'Eden'], '!= also matches records where the field is empty');
+    assert.deepEqual(await names(leaf('amount', 'gte', '250')), ['Bolt', 'Dune']);
+    assert.deepEqual(await names(leaf('closed', 'between', ['2026-01-01', '2026-01-31'])), ['Acme', 'Bolt']);
+    assert.deepEqual(await names(leaf('name', 'contains', 'o')), ['Bolt', 'Cora']);
+    assert.deepEqual(await names(leaf('amount', 'empty')), ['Eden']);
+    assert.deepEqual(await names({ op: 'or', conditions: [leaf('stage', 'eq', 'won'), leaf('name', 'startsWith', 'D')] }), ['Bolt', 'Cora', 'Dune'], 'items in a facet are OR');
+    assert.deepEqual(await names({ op: 'and', conditions: [{ op: 'or', conditions: [leaf('stage', 'eq', 'won'), leaf('stage', 'eq', 'open')] }, leaf('amount', 'lt', '200')] }), ['Acme', 'Cora'], 'facets are AND');
+    assert.deepEqual(await names({ op: 'not', condition: leaf('stage', 'in', ['open']) }), ['Bolt', 'Cora']);
+    assert.equal((await f(leaf('ghost', 'eq', 'x'))).status, 400); assert.equal((await f(leaf('name', 'gt', 'x'))).status, 200, 'text compares');
+    assert.equal((await f({ ref: 'user.id', operator: 'eq', value: 'x' })).status, 400, 'only this.<field> refs');
+    assert.equal((await c.get(`${R}?filter=${encodeURIComponent('{nope')}`)).status, 400);
+
+    const g = (qs) => c.get(`${R}/groups?${qs}`);
+    const byStage = (await g('groupBy=stage&aggregates=sum:amount')).body;
+    assert.deepEqual(byStage.groups.map((x) => [x.key, x.count, x.aggregates['sum:amount']]), [['open', 3, '500'], ['won', 2, '300']], 'a choice field keeps its own order, with counts and sums');
+    for (const grp of byStage.groups) assert.equal((await c.get(`${R}?count=capped&filter=${encodeURIComponent(JSON.stringify(grp.node))}`)).body.total, grp.count, 'a group’s condition selects exactly its rows');
+    const byMonth = (await g('groupBy=closed&grain=month')).body;
+    assert.deepEqual(byMonth.groups.map((x) => [x.key, x.count]), [['2026-01', 2], ['2026-02', 1], ['2026-03', 1], [null, 1]]);
+    for (const grp of byMonth.groups) assert.equal((await c.get(`${R}?count=capped&filter=${encodeURIComponent(JSON.stringify(grp.node))}`)).body.total, grp.count, `${grp.key}: the date range selects exactly its rows`);
+    const nested = (await g(`groupBy=amount&filter=${encodeURIComponent(JSON.stringify(byStage.groups[1].node))}`)).body;
+    assert.equal(nested.groups.reduce((n, x) => n + x.count, 0), 2, 'a second level is the same call inside the first group');
+    assert.equal((await g('groupBy=ghost')).status, 400);
+  });
 });

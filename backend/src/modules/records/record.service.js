@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { NotFoundError, ValidationError } from '../../shared/errors.js';
+import { andTrees, bindValue, compileFilter } from './filter.js';
 import { cellOf, colOf, columnOf, fromDb, indexDdl, isStored, isUuid, SEARCHED, tableOf, toDb } from './columns.js';
 
 const ident = (name) => sql.raw(`"${name}"`); // names are `rec_<hex>` / `f_<hex>` built from ids: nothing a person typed
@@ -104,7 +105,7 @@ export class RecordService {
    *  · `related` / equality filters ride the btree on that column.
    * `related`: `{ fieldKey, recordId }` — only the rows whose lookup field points at that record.
    */
-  async #list(ctx, objectId, { q = '', sort, dir = 'desc', pageSize = 20, cursor = null, count = 'none', related = null, ids = null, where: eq = null } = {}) {
+  async #list(ctx, objectId, { q = '', sort, dir = 'desc', pageSize = 20, cursor = null, count = 'none', related = null, ids = null, where: eq = null, filter = null } = {}) {
     const { object, fields, stored, table } = await this.schema(ctx.tenantId, objectId);
     const empty = { items: [], total: count === 'capped' ? 0 : undefined, hasNext: false, nextCursor: null, pageSize, stored };
     if (!(await this.hasTable(objectId))) return empty;
@@ -131,6 +132,7 @@ export class RecordService {
       const f = stored.find((x) => x.key === eq.fieldKey); if (!f) throw new ValidationError({ where: 'Unknown field' });
       try { const v = toDb(f, eq.equals); where.push(v === null ? sql`${ident(colOf(f.id))} is null` : sql`${ident(colOf(f.id))} = ${this.#bind(f, v)}`); } catch (e) { throw new ValidationError({ [f.key]: e.message }); }
     }
+    const compiled = compileFilter(filter, stored, ctx); if (compiled) where.push(compiled); // the block's data scope AND the person's search, as Odoo ANDs the action domain with the facets
     if (ids) where.push(sql`id = any(${sql.raw(`array[${ids.filter(isUuid).map((i) => `'${i}'`).join(',') || 'null'}]::uuid[]`)})`);
     const sortField = stored.find((f) => f.key === sort && !['text[]', 'jsonb'].includes(columnOf(f)));
     if (sort && !sortField) throw new ValidationError({ sort: 'This field can’t be sorted' });
@@ -223,12 +225,13 @@ export class RecordService {
     const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
     return this.cache.rememberValue(NS(objectId), `groups:${key}`, { ttlMs: 30_000, staleMs: 120_000 }, () => this.#groups(ctx, objectId, opts));
   }
-  async #groups(ctx, objectId, { groupKey = null, grain = 'none', fn = 'count', measureKey = null, related = null, limit = 50 } = {}) {
+  async #groups(ctx, objectId, { groupKey = null, grain = 'none', fn = 'count', measureKey = null, related = null, limit = 50, filter = null } = {}) {
     const { object, stored, table } = await this.schema(ctx.tenantId, objectId);
     if (!(await this.hasTable(objectId))) return { groups: [], total: 0 };
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'read');
     const where = this.#where(ctx, object, perms, table);
     if (related) { const f = stored.find((x) => x.key === related.fieldKey && columnOf(x) === 'uuid'); if (!f) throw new ValidationError({ related: 'Unknown lookup field' }); if (!isUuid(related.recordId)) return { groups: [], total: 0 }; where.push(sql`${ident(colOf(f.id))} = ${related.recordId}`); }
+    const scoped = compileFilter(filter, stored, ctx); if (scoped) where.push(scoped);
     const measureField = stored.find((f) => f.key === measureKey && ['numeric', 'bigint', 'smallint'].includes(columnOf(f)));
     const agg = fn !== 'count' && measureField && ['sum', 'avg', 'min', 'max'].includes(fn) ? sql`${sql.raw(fn)}(${ident(colOf(measureField.id))})::float8` : sql`count(*)::float8`;
     const g = stored.find((f) => f.key === groupKey);
@@ -237,6 +240,51 @@ export class RecordService {
     const r = await this.db.execute(sql`select ${keyExpr} as k, ${agg} as v from ${ident(table)} where ${sql.join(where, sql` and `)} group by 1 order by 1 limit ${limit}`);
     const out = r.rows.map((x) => ({ key: x.k, value: Number(x.v) }));
     return { groups: out, total: out.reduce((s, x) => s + x.value, 0), field: g ?? null };
+  }
+
+  /**
+   * Odoo's `formatted_read_group` over a record table (`addons/web/models/models.py`): one level of grouping by a field — a date field with a
+   * granularity (year / quarter / month / week / day, as the search model offers) — with `count` and `sum / avg / min / max` aggregates, and for every group
+   * the condition that selects its rows (Odoo's `__domain`), so the client loads a group's rows with an ordinary list call. A nested group-by is the same
+   * call again with the parent group's condition added to `filter`, which is how Odoo's `web_read_group` opens subgroups.
+   */
+  async readGroup(ctx, objectId, opts = {}) {
+    const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
+    return this.cache.rememberValue(NS(objectId), `rg:${key}`, { ttlMs: 15_000, staleMs: 60_000 }, () => this.#readGroup(ctx, objectId, opts));
+  }
+  async #readGroup(ctx, objectId, { groupBy, grain = 'none', aggregates = [], filter = null, related = null, order = 'key', dir = 'asc', limit = 80 } = {}) {
+    const { object, fields, stored, table } = await this.schema(ctx.tenantId, objectId);
+    if (!(await this.hasTable(objectId))) return { groups: [], hasMore: false, field: null };
+    const perms = await this.#perms(ctx, object); this.access.assert(perms, 'read');
+    const g = stored.find((f) => f.key === groupBy); if (!g) throw new ValidationError({ groupBy: 'Unknown field' });
+    const type = columnOf(g); if (['text[]', 'jsonb'].includes(type)) throw new ValidationError({ groupBy: 'This field can’t be grouped' });
+    const where = this.#where(ctx, object, perms, table);
+    if (related) { const f = stored.find((x) => x.key === related.fieldKey && columnOf(x) === 'uuid'); if (!f) throw new ValidationError({ related: 'Unknown lookup field' }); if (!isUuid(related.recordId)) return { groups: [], hasMore: false, field: g }; where.push(sql`${ident(colOf(f.id))} = ${related.recordId}`); }
+    const scoped = compileFilter(filter, stored, ctx); if (scoped) where.push(scoped);
+    const dated = ['date', 'timestamptz'].includes(type); const gr = dated && ['day', 'week', 'month', 'quarter', 'year'].includes(grain) ? grain : dated ? 'month' : 'none';
+    const col = ident(colOf(g.id));
+    const FMT = { year: 'YYYY', quarter: 'YYYY-"Q"Q', month: 'YYYY-MM', week: 'YYYY-MM-DD', day: 'YYYY-MM-DD' };
+    const keyExpr = dated ? sql`to_char(date_trunc(${gr}, ${col}), ${FMT[gr]})` : sql`${col}::text`;
+    const aggs = aggregates.filter((a) => ['sum', 'avg', 'min', 'max'].includes(a.fn)).map((a) => ({ ...a, field: stored.find((f) => f.key === a.field && ['numeric', 'bigint', 'smallint'].includes(columnOf(f))) })).filter((a) => a.field).slice(0, 8);
+    const aggSql = aggs.map((a, i) => sql`${sql.raw(a.fn)}(${ident(colOf(a.field.id))})::text as ${ident(`a${i}`)}`);
+    const orderSql = order === 'count' ? sql`count(*) ${sql.raw(dir === 'desc' ? 'desc' : 'asc')}, 1` : sql`1 ${sql.raw(dir === 'desc' ? 'desc' : 'asc')} nulls last`;
+    const sel = sql`select ${keyExpr} as k, count(*)::int as c${aggs.length ? sql`, ${sql.join(aggSql, sql`, `)}` : sql``} from ${ident(table)} where ${sql.join(where, sql` and `)} group by 1 order by ${orderSql} limit ${limit + 1}`;
+    const rows = (await this.db.execute(sel)).rows;
+    const hasMore = rows.length > limit; const page = rows.slice(0, limit);
+    // the condition that selects a group's rows, and its label
+    const names = new Map();
+    if (['lookup', 'master_detail', 'user'].includes(g.type)) for (const [k, v] of await this.#namesFor(ctx.tenantId, ctx.workspaceId, g, page.map((r) => r.k))) names.set(k, v);
+    const choices = g.type === 'status_path' ? g.settings?.stages : g.settings?.values;
+    const nextStart = (k) => { const d = new Date(`${gr === 'year' ? `${k}-01-01` : gr === 'quarter' ? `${k.slice(0, 4)}-${String((Number(k.slice(-1)) - 1) * 3 + 1).padStart(2, '0')}-01` : gr === 'month' ? `${k}-01` : k}T00:00:00Z`); if (gr === 'year') d.setUTCFullYear(d.getUTCFullYear() + 1); else if (gr === 'quarter') d.setUTCMonth(d.getUTCMonth() + 3); else if (gr === 'month') d.setUTCMonth(d.getUTCMonth() + 1); else if (gr === 'week') d.setUTCDate(d.getUTCDate() + 7); else d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+    const startOf = (k) => (gr === 'year' ? `${k}-01-01` : gr === 'quarter' ? `${k.slice(0, 4)}-${String((Number(k.slice(-1)) - 1) * 3 + 1).padStart(2, '0')}-01` : gr === 'month' ? `${k}-01` : k);
+    let groups = page.map((r) => {
+      const empty = r.k === null || r.k === undefined;
+      const node = empty ? { ref: `this.${g.key}`, operator: 'empty' } : dated ? { op: 'and', conditions: [{ ref: `this.${g.key}`, operator: 'gte', value: startOf(r.k) }, { ref: `this.${g.key}`, operator: 'lt', value: nextStart(r.k) }] } : { ref: `this.${g.key}`, operator: 'eq', value: r.k };
+      const label = empty ? 'None' : names.get(r.k) ?? choices?.find((v) => v.value === r.k)?.label ?? (dated && gr === 'quarter' ? r.k.replace('-', ' ') : r.k);
+      return { key: r.k, label, color: choices?.find((v) => v.value === r.k)?.color ?? null, count: r.c, aggregates: Object.fromEntries(aggs.map((a, i) => [`${a.fn}:${a.field.key}`, r[`a${i}`]])), node };
+    });
+    if (order === 'key' && choices?.length) { const rank = new Map(choices.map((v, i) => [v.value, i])); groups = groups.sort((x, y) => (rank.get(x.key) ?? 1e9) - (rank.get(y.key) ?? 1e9)); } // a choice field keeps its own order, as Odoo's selection fields do
+    return { groups, hasMore, field: { key: g.key, label: g.label, type: g.type }, grain: dated ? gr : null };
   }
 
   /** How many rows of `objectId` point at one record through `fieldKey`. */
@@ -306,13 +354,8 @@ export class RecordService {
     const unknown = Object.keys(input).filter((k) => !keys.has(k));
     if (unknown.length) throw new ValidationError(Object.fromEntries(unknown.map((k) => [k, 'Unknown field'])));
   }
-  #bind(field, v) {
-    const t = columnOf(field);
-    if (v === null) return sql`null`;
-    if (t === 'text[]') return sql`${sql.raw(`array[${v.map((x) => `'${String(x).replace(/'/g, "''")}'`).join(',') || ''}]`)}::text[]`;
-    if (t === 'jsonb') return sql`${v}::jsonb`;
-    return sql`${v}::${sql.raw(t)}`;
-  }
+  #bind(field, v) { return bindValue(field, v); }
+
 }
 
 const FIELD_COMPUTED = new Set(['formula', 'rollup']);

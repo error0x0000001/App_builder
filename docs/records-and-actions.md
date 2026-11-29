@@ -13,6 +13,18 @@ Everything in the "Read in the source" column was read in the code (Odoo `odoo/o
 | NocoBase `list`: when the **estimated** row count passes `SIMPLE_PAGINATION_LIMIT` the collection switches to simple pagination — `limit + 1`, `hasNext`, no count | `packages/core/actions/src/actions/list.ts` | same effect through the bounded count and `hasNext` |
 | NocoBase `update` is `proxyToRepository(['filterByTk','values','whitelist','blacklist','filter','updateAssociationValues','forceUpdate','targetCollection'], 'update')` | `packages/core/actions/src/actions/update.ts` | `PATCH /records/:objectId/:id` (values only) |
 
+## Search, filter, sort, group by
+
+| Read in the source | Where | What we do |
+|---|---|---|
+| A search is `Domain.and([globalDomain, …facet groups, searchPanel])` and **each facet group is `Domain.or(its active items)`** — items inside a facet are OR'd, facets are AND'd | `addons/web/static/src/search/search_model.js` `_getDomain` | `pages/apps/search/model.js` builds exactly that tree (`searchTree`); the block's own data scope plays the role of the global (action) domain and is AND'd in on the server |
+| Search items: field search ("Search Name for: x", `[field, operator, value]`), predefined filters, date filters (this / last month, quarter, year), custom filter dialog | `search_model.js` `_getFieldDomain`, `_getSearchItemDomain`; `search/utils/dates.js` | `TableSearch.jsx`: the same four kinds, generated from the object's fields (the server sends which fields can be searched / grouped, with their choices) |
+| Group-by is an ordered list joined with `>`; date fields group by year / quarter / month / week / day | `_getGroupBy`, `INTERVAL_OPTIONS` | Group by menu, one chip `Group by: Source > Stage` |
+| Grouped data is `web_read_group(domain, groupby, aggregates, …)` → groups with `__count`, aggregates and their own `__domain`; opening a group is a `web_search_read` with that domain; subgroups are another read inside it | `addons/web/models/models.py` `formatted_read_group`, `web_read_group` | `GET /records/:id/groups` (`RecordService.readGroup`): one level, count + sum/avg/min/max, and for each group the condition (`node`) that selects its rows; the UI opens a group with an ordinary list call carrying that condition, and a second level is the same call inside the first |
+| Domain operators: `in`, `not in`, `< > <= >=`, `like`/`ilike` families; `!=` and `not in` keep records where the field is empty | `odoo/orm/domains.py` (`STANDARD_CONDITION_OPERATORS`, `NEGATIVE_CONDITION_OPERATORS`) | `records/filter.js` compiles our condition tree (`eq ne gt gte lt lte between in nin contains startsWith endsWith empty notEmpty`, and/or/not) to parameterised SQL; `ne` / `nin` also match empty values |
+
+Sorting stays a single column plus the id, by keyset (a column header or the Sort menu).
+
 ## Actions (buttons)
 
 | Read in the source | Where | What we do |
