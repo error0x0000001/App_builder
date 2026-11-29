@@ -16,7 +16,7 @@ export async function startServer() {
   const captured = new Set([QUEUES.SEND_EMAIL, QUEUES.DEPLOY]);
   const boss = {
     send: (queue, data, options) => (captured.has(queue) ? (outbox.push(data), Promise.resolve(null)) : realBoss.send(queue, data, options)),
-    schedule: (...a) => realBoss.schedule(...a), unschedule: (...a) => realBoss.unschedule(...a), work: (...a) => realBoss.work(...a), offWork: (...a) => realBoss.offWork(...a),
+    schedule: (...a) => realBoss.schedule(...a), unschedule: (...a) => realBoss.unschedule(...a), work: (...a) => realBoss.work(...a), offWork: (...a) => realBoss.offWork(...a), fail: (...a) => realBoss.fail(...a),
   };
   const container = createContainer({ boss });
   const workers = await startWorkers({ boss, cache: container.cache, schedule: false, only: [QUEUES.SCRIPT_EVENT, QUEUES.SCRIPT_RUN, QUEUES.SCRIPT_CRON] });

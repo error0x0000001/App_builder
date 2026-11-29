@@ -4,7 +4,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../shared/erro
 
 /** Workspaces inside a tenant and who is assigned to them. Configuration stays tenant-wide; this only decides where people work. */
 export class WorkspaceService {
-  constructor({ repos, uow }) { Object.assign(this, { repos, uow }); }
+  constructor({ repos, uow }) { Object.assign(this, { repos, uow }); this.active = new Map(); }
 
   /** Called when a tenant is created (inside its transaction): the first workspace carries the tenant's name. */
   async createDefault(repos, { tenantId, name }) {
@@ -13,6 +13,7 @@ export class WorkspaceService {
 
   /** Called when someone joins a tenant: they land in the default workspace (or the ones the inviter picked). */
   async assignOnJoin(repos, { tenantId, userId, workspaceIds }) {
+    this.active.clear();
     const targets = workspaceIds?.length ? workspaceIds : [(await repos.workspaces.defaultOf(tenantId)).id];
     for (const id of targets) {
       const workspace = await repos.workspaces.find(tenantId, id);
@@ -21,7 +22,18 @@ export class WorkspaceService {
   }
 
   list(tenantId, { archived = false } = {}) { return this.repos.workspaces.list(tenantId, { archived }); }
-  isActiveFor(tenantId, workspaceId, userId) { return this.repos.workspaces.isActiveFor(tenantId, workspaceId, userId); }
+  /**
+   * Called on nearly every request (is the token's workspace still assigned and live?). The answer is remembered for 2 seconds per person and
+   * workspace — and forgotten at once by any change made through this process — so an unassignment takes effect within 2 s on every API worker.
+   */
+  async isActiveFor(tenantId, workspaceId, userId) {
+    const key = `${tenantId}|${workspaceId}|${userId}`; const hit = this.active.get(key);
+    if (hit && hit.until > Date.now()) return hit.ok;
+    const ok = await this.repos.workspaces.isActiveFor(tenantId, workspaceId, userId);
+    if (this.active.size > 20_000) this.active.clear();
+    this.active.set(key, { ok, until: Date.now() + 2000 });
+    return ok;
+  }
   mine(tenantId, userId) { return this.repos.workspaces.forUser(tenantId, userId); }
 
   /** The workspace a session should work in: the current one while still assigned, otherwise the person's default. */
@@ -31,6 +43,7 @@ export class WorkspaceService {
   }
 
   async create({ tenantId, actorId, name }) {
+    this.active.clear();
     const clean = name.trim();
     const workspace = await this.uow.run(async (repos) => {
       const created = await repos.workspaces.create({ tenantId, name: clean, slug: await this.#uniqueSlug(repos, tenantId, clean) }).catch(this.#nameConflict);
@@ -49,6 +62,7 @@ export class WorkspaceService {
   }
 
   async archive({ tenantId, actorId, id }) {
+    this.active.clear();
     const workspace = await this.#require(tenantId, id);
     if (workspace.isDefault) throw new ConflictError('The default workspace can’t be archived');
     await this.repos.workspaces.archive(tenantId, id);
@@ -56,6 +70,7 @@ export class WorkspaceService {
   }
 
   async restore({ tenantId, actorId, id }) {
+    this.active.clear();
     const workspace = await this.#require(tenantId, id);
     await this.repos.workspaces.restore(tenantId, id);
     await this.repos.auditLog.record(tenantId, actorId, 'workspaces', 'restore', `Restored workspace ${workspace.name}`);
@@ -65,6 +80,7 @@ export class WorkspaceService {
 
   /** Sets the complete list of workspaces a person may use (at least one, none archived). Admins use it from the user's page. */
   async setAssignments({ tenantId, actorId, userId, workspaceIds }) {
+    this.active.clear();
     if (!(await this.repos.memberships.find(tenantId, userId))) throw new NotFoundError('Member not found');
     const wanted = [...new Set(workspaceIds)];
     if (!wanted.length) throw new ValidationError('A person needs at least one workspace');

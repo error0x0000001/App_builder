@@ -32,7 +32,8 @@ const schema = z.object({
   SETUP_SEED_SAMPLE_DATA: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'), // fill empty Setup lists with the design's sample rows on first open
   LOG_ACCESS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'), // log every successful request (errors are always logged)
   TRUST_PROXY: z.coerce.number().default(0),
-  WORKER_CONCURRENCY: z.coerce.number().default(5),
+  WORKER_CONCURRENCY: z.coerce.number().default(5), // jobs of one batch handled at the same time
+  WORKER_BATCH: z.coerce.number().int().min(1).default(25), // jobs a worker takes per poll (a worker takes one batch per poll interval: this is its throughput ceiling)
   WORKER_POLL_SECONDS: z.coerce.number().min(0.5).default(1), // how often an idle worker looks for new jobs (pg-boss polls; 0.5 is its minimum)
 
   JWT_SECRET: z.string().min(32),

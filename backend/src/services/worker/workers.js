@@ -63,15 +63,24 @@ export async function startWorkers({ boss, cache = createCache(), mailer = creat
     [QUEUES.EXPIRE_PASSWORDS]: (job) => passwordExpiry.run(job.data),
   };
 
+  /**
+   * One batch, handled with at most WORKER_CONCURRENCY jobs at a time. A job that throws fails ALONE (pg-boss then retries it with backoff
+   * and keeps the reason in its output); throwing out of the batch would fail — and repeat — every job in it.
+   */
+  const handleBatch = (queue, handler) => async (jobs) => {
+    let next = 0; const failed = [];
+    const lane = async () => { while (next < jobs.length) { const job = jobs[next++]; try { await handler(job); } catch (error) { failed.push([job, error]); } } };
+    await Promise.all(Array.from({ length: Math.min(config.WORKER_CONCURRENCY, jobs.length) }, lane));
+    for (const [job, error] of failed) await boss.fail(queue, job.id, { message: String(error?.message ?? error).slice(0, 500) });
+  };
+
   const workerIds = [];
   for (const [queue, handler] of Object.entries(handlers)) {
     if (only && !only.includes(queue)) continue;
     // Deployments take minutes: each gets its own worker loop (a batch would hold every job in it until the slowest finishes).
     const loops = queue === QUEUES.DEPLOY ? Math.max(2, config.WORKER_CONCURRENCY) : 1;
     for (let i = 0; i < loops; i += 1) {
-      workerIds.push(await boss.work(queue, { batchSize: queue === QUEUES.DEPLOY ? 1 : config.WORKER_CONCURRENCY, pollingIntervalSeconds: config.WORKER_POLL_SECONDS }, async (jobs) => {
-        await Promise.all(jobs.map(handler));
-      }));
+      workerIds.push(await boss.work(queue, { batchSize: queue === QUEUES.DEPLOY ? 1 : config.WORKER_BATCH, pollingIntervalSeconds: config.WORKER_POLL_SECONDS }, handleBatch(queue, handler)));
     }
     logger.info(`Worker listening on queue "${queue}"`);
   }

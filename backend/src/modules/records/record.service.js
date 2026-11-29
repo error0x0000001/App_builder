@@ -92,10 +92,21 @@ export class RecordService {
   #item(stored, r) { return { id: r.id, createdAt: new Date(r._created).toISOString(), updatedAt: new Date(r._updated).toISOString(), values: this.#values(stored, r) }; }
   #values(stored, row) { return Object.fromEntries(stored.map((f) => [f.key, fromDb(f, row[colOf(f.id)])])); }
 
+  /**
+   * Reads are shared between people: the cache key carries the workspace and the query, and the person only when their sharing scope is
+   * `own` (they see only their own rows). Whether they may read at all is decided BEFORE the key is used, so nobody is served a copy
+   * made for someone who could.
+   */
+  async #cacheKey(ctx, objectId, opts) {
+    const { object } = await this.schema(ctx.tenantId, objectId);
+    const perms = await this.#perms(ctx, object); this.access.assert(perms, 'read');
+    return JSON.stringify([ctx.workspaceId, perms.scope === 'own' ? ctx.userId : null, opts]);
+  }
+
   async list(ctx, objectId, opts = {}) {
     // Reads are shared: a thousand people opening the same list within a few seconds cost one query (single flight), and any write to the object
     // drops them at once. `own`-scoped people each get their own entry.
-    const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
+    const key = await this.#cacheKey(ctx, objectId, opts);
     return this.cache.rememberValue(NS(objectId), `list:${key}`, { ttlMs: 5_000, staleMs: 0 }, () => this.#list(ctx, objectId, opts));
   }
 
@@ -225,7 +236,7 @@ export class RecordService {
   /** `group by` over one field (or none): counts, sums and so on — what charts, stat cards and smart buttons show. */
   async groups(ctx, objectId, opts = {}) {
     // Aggregates over a big table are the expensive reads, so they are shared and served stale while one refresh runs: charts stay instant.
-    const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
+    const key = await this.#cacheKey(ctx, objectId, opts);
     return this.cache.rememberValue(NS(objectId), `groups:${key}`, { ttlMs: 30_000, staleMs: 120_000 }, () => this.#groups(ctx, objectId, opts));
   }
   async #groups(ctx, objectId, { groupKey = null, grain = 'none', fn = 'count', measureKey = null, related = null, limit = 50, filter = null } = {}) {
@@ -252,7 +263,7 @@ export class RecordService {
    * call again with the parent group's condition added to `filter`, which is how Odoo's `web_read_group` opens subgroups.
    */
   async readGroup(ctx, objectId, opts = {}) {
-    const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
+    const key = await this.#cacheKey(ctx, objectId, opts);
     return this.cache.rememberValue(NS(objectId), `rg:${key}`, { ttlMs: 15_000, staleMs: 60_000 }, () => this.#readGroup(ctx, objectId, opts));
   }
   async #readGroup(ctx, objectId, { groupBy, grain = 'none', aggregates = [], filter = null, related = null, order = 'key', dir = 'asc', limit = 80 } = {}) {
