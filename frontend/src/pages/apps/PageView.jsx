@@ -11,7 +11,7 @@ import { Spinner } from '../../components/ui/Spinner.jsx';
 import { DropIndicator, beginDrag, gripClass, useSortable } from '../../components/ui/dnd.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Tabs } from '../../components/ui/Tabs.jsx';
-import { useLocalStorageState } from '../../hooks/useLocalStorageState.js';
+import { useStudioMode } from '../../hooks/useStudioMode.js';
 import { PageToolbar } from '../../layouts/PageToolbar.jsx';
 import { BLOCKS } from './blocks/registry.js';
 import { AddBlockDialog } from './studio/AddBlockSheet.jsx';
@@ -60,7 +60,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   const meta = useAppMeta();
   const mutation = useStudioAction();
   const run2 = (fn) => mutation.mutateAsync(fn).catch((e) => { setError(e); throw e; });
-  const [studioOn, setStudioOn] = useLocalStorageState('studio-mode', false);
+  const [studioOn, setStudioOn] = useStudioMode(); // the switch is in the account menu
   const studio = canStudio && studioOn;
   const [error, setError] = useState(null);
   const [dragBlockId, setDragBlockId] = useState(null); const [drop, setDrop] = useState(null); const [live, setLive] = useState(null); const dropRef = useRef(null);
@@ -167,14 +167,14 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
     <RecordContext.Provider value={{ recordId }}>
     <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null, focusRelated }}>
       <div className={frame ? '-mx-4 -mt-5 -mb-4 space-y-3 bg-surface-2/70 px-4 pb-4 pt-5' : 'contents'}>
-      {canStudio && !embedded && (
-        <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
-          {studio && !homePage && <>
+      {studio && !embedded && (
+        <PageToolbar meta={`Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab`}>
+          {!homePage && <>
             <Button size="sm" variant="neutral" onClick={() => setMenu(true)}><Icon name="list" />Menu</Button>
             <Button size="sm" variant="neutral" onClick={() => setAppSheet(true)}><Icon name="settings" />App</Button>
           </>}
-          {studio && frame && <Switch label="Right column" checked={frame.showSide} onChange={(e) => run(() => appsApi.updateRoute(routeId, { showSide: e.target.checked })).catch(() => {})} />}
-          <Switch label="Studio" checked={studioOn} onChange={(e) => setStudioOn(e.target.checked)} />
+          {frame && <Switch label="Right column" checked={frame.showSide} onChange={(e) => run(() => appsApi.updateRoute(routeId, { showSide: e.target.checked })).catch(() => {})} />}
+          <Button size="sm" variant="neutral" onClick={() => setStudioOn(false)}>Exit Studio</Button>
         </PageToolbar>
       )}
       {error && <ErrorBox error={error} />}

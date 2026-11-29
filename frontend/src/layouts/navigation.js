@@ -7,6 +7,7 @@
  *   bottom  – rows pinned above the user menu
  * Group or bottom item `panel: '<key>'` (see sectionPanels.js) – the rail panel / sidebar shows that component (chat list, Documents views…) instead of rows.
  * Item: { to, icon, label, end?, badge?, minRole?, prefix?, bleed?, create?, parent? }
+ *   bare – the page has no content area (no card, any style): its blocks sit straight on the page background (the home page)
  *   also – extra path prefixes that keep this row active (a row with `end` whose sub-pages belong to it)
  *   create – the rail panel shows a "+" that opens the New dialog (…?new=1)     parent – { label, icon }: the icon-rail panel nests consecutive items with the same parent under one expandable row
  *   minRole – hide below this organisation role     prefix – active for every sub-route     bleed – page lays out its own panes (no padding/scroll)     panes – the page is made of side columns: use PaneGroup/Pane so floating draws each as its own card
@@ -15,7 +16,7 @@ import { hasRole } from '@app/shared';
 
 export const NAV = {
   main: [
-    { to: '/', end: true, icon: 'home', label: 'Home' },
+    { to: '/', end: true, icon: 'home', label: 'Home', bare: true },
   ],
   groups: [
     { label: 'Documents', icon: 'folder', panel: 'documents', defaultOpen: true, items: [{ to: '/documents', icon: 'folder', label: 'Documents', bleed: true, panes: true }] },

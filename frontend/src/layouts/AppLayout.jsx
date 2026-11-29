@@ -16,10 +16,10 @@ import { MobileBar } from './MobileBar.jsx';
 import { TopBar } from './TopBar.jsx';
 
 /** Rail, sidebar or top bar (the owner's choice; phones always get the drawer), then the content card. */
-function Shell({ bleed, panes }) {
+function Shell({ bleed, panes, bare }) {
   const { layout, collapsed } = useSidebar();
   const content = (
-    <SidebarInset panes={panes}>
+    <SidebarInset panes={panes} bare={bare}>
       <ImpersonationBanner />
       <MobileBar />
       <main className={cn('min-h-0 flex-1', bleed ? 'overflow-hidden' : 'overflow-y-auto')}>
@@ -46,7 +46,7 @@ export function AppLayout() {
         <SearchProvider>
           <ChatRealtimeProvider>
             <CallProvider>
-              <Shell bleed={bleed} panes={page.panes} />
+              <Shell bleed={bleed} panes={page.panes} bare={page.bare} />
               <GlobalSearch />
               <CustomizeSheet />
             </CallProvider>

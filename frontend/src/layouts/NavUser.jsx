@@ -2,6 +2,7 @@ import { THEME_MODES } from '@app/shared';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme.js';
 import { useCustomize } from './CustomizeContext.jsx';
+import { useStudioMode } from '../hooks/useStudioMode.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '../components/sidebar/SidebarParts.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
@@ -13,6 +14,8 @@ function UserMenuContent({ side, align, className }) {
   const { user, signOut, activeTenant, setThemeMode } = useAuth();
   const { mode } = useTheme();
   const { show: showCustomize } = useCustomize();
+  const [studioOn, setStudioOn] = useStudioMode();
+  const canStudio = ['owner', 'admin'].includes(activeTenant?.role);
   const navigate = useNavigate();
   const fullName = `${user.firstName} ${user.lastName}`;
   const THEME_ICON = { light: 'sun', dark: 'moon', system: 'monitor' };
@@ -31,6 +34,12 @@ function UserMenuContent({ side, align, className }) {
       ))}
       <DropdownMenuSeparator />
       {activeTenant?.role === 'owner' && <DropdownMenuItem icon="sliders" onSelect={showCustomize}>Customize</DropdownMenuItem>}
+      {canStudio && (
+        <DropdownMenuItem icon="layers" onSelect={() => setStudioOn(!studioOn)}>
+          Studio mode
+          <span aria-hidden="true" className={`relative ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${studioOn ? 'bg-accent' : 'bg-line-strong'}`}><span className={`absolute left-0.5 size-4 rounded-full bg-white transition-transform ${studioOn ? 'translate-x-4' : ''}`} /></span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem icon="user" onSelect={() => navigate('/profile')}>Profile</DropdownMenuItem>
       <DropdownMenuItem icon="shield" onSelect={() => navigate('/security')}>Security</DropdownMenuItem>
       <DropdownMenuSeparator />

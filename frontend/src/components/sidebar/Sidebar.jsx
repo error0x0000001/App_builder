@@ -41,10 +41,12 @@ export function Sidebar({ label = 'Sidebar', children }) {
 
 /**
  * The main content area, always exactly the remaining viewport — its content scrolls inside, it never grows. Flat: flush with the
- * navigation (the navigation draws the divider). With `panes` (a page of side columns) floating draws no outer card: each Pane is its own card. Inset: a rounded bordered card on the tinted navigation surface. Floating: a rounded bordered card beside the navigation card.
+ * navigation (the navigation draws the divider). With `bare` (the home page) there is no card in any style: just the page background. With `panes` (a page of side columns) floating draws no outer card: each Pane is its own card. Inset: a rounded bordered card on the tinted navigation surface. Floating: a rounded bordered card beside the navigation card.
  */
-export function SidebarInset({ children, panes = false }) {
+export function SidebarInset({ children, panes = false, bare: noCard = false }) {
   const { layout, variant, isMobile } = useSidebar();
+  // A page with no content area at all (the home page): its blocks sit straight on the page background in every style, never in a card.
+  if (noCard) return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">{children}</div>;
   const card = variant !== 'flat';
   const bare = panes && variant === 'floating' && !isMobile; // a page of floating panes: the panes are the cards
   return <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', card && !bare ? 'bg-surface' : 'bg-inset', card && !bare && 'rounded-xl border border-line', card && (layout === 'topbar' ? 'm-2 mt-0' : 'm-2 md:ml-0'))}>{children}</div>;
