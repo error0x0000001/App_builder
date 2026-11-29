@@ -221,6 +221,14 @@ describe('blocks, layout and buttons', () => {
     const feed = page.frame.side.rows[0].columns[0].blocks[0]; assert.deepEqual(feed.actions.block.map((a) => a.label), ['Log a call', 'New task', 'Email']);
     const sideList = page.frame.side.rows[1].columns[0].blocks[0]; assert.equal(sideList.relatedField, 'lead'); assert.equal(sideList.object.key, 'Errand');
     assert.equal(page.layout.rows[0].columns[0].blocks[0].settings.style, 'sections');
+    assert.equal(feed.collapsible, true, 'the Activity panel can be folded');
+    // components: "Related lists" adds one collapsible list per related object; "quick links" is the second look of smart buttons
+    const detailsTab = page.tabs[0];
+    assert.equal((await c.post(`${A}/tabs/${detailsTab.id}/related-lists`, {})).status, 201);
+    const added = (await c.get(`${A}/pages/${routeId}?tab=${detailsTab.id}`)).body.layout.rows.flatMap((r) => r.columns.flatMap((x) => x.blocks)).filter((b) => b.kind === 'table');
+    assert.equal(added.length, 1); assert.equal(added[0].collapsible, true); assert.deepEqual(added[0].actions.block.map((x) => x.label), ['New', 'View all']);
+    const links = await block(c, detailsTab.id, { kind: 'smart_buttons', objectId: lead.id, settings: { style: 'links' } });
+    assert.equal(links.status, 201);
     const tasksTab = page.tabs[1];
     const tasks = (await c.get(`${A}/pages/${routeId}?tab=${tasksTab.id}`)).body.layout.rows[0].columns[0].blocks[0];
     assert.equal(tasks.kind, 'table'); assert.equal(tasks.relatedField, 'lead');

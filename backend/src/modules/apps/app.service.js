@@ -461,6 +461,24 @@ export class AppService {
     }
     return relations;
   }
+  /** One collapsible related list (a table limited to the record) with its New and View all buttons. */
+  async #relatedList(tenantId, userId, tabId, rel, columnId) {
+    const list = await this.addBlock({ tenantId, userId, tabId, body: { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: true, collapsible: true, columnId, settings: { pageSize: 5, density: 'compact' } } });
+    for (const aid of await this.r.actionsOf(list.id, 'block')) await this.r.deleteAction(tenantId, aid); // only the two buttons below
+    await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'add_new', label: 'New', icon: 'plus', style: 'default', openMode: 'drawer' } });
+    await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'custom', label: 'View all', icon: 'chevron-right', style: 'link', openMode: 'none' } });
+    return list;
+  }
+  /** "Related lists" component: one related list for every object that has a lookup to the page's object. */
+  async addRelatedLists({ tenantId, userId, tabId, body }) {
+    const tab = await this.#tab(tenantId, tabId); const route = await this.#route(tenantId, tab.routeId);
+    if (!route.recordObjectId) throw new ValidationError({ tabId: 'Only a details page has related lists' });
+    const target = await this.objectDefs.get(tenantId, route.recordObjectId);
+    const relations = (await this.#relationsOf(tenantId, target.object)).slice(0, 8);
+    if (!relations.length) throw new ValidationError({ tabId: `No object has a lookup field that points at ${target.object.label}` });
+    for (const rel of relations) await this.#relatedList(tenantId, userId, tabId, rel, body.columnId);
+    return { count: relations.length };
+  }
   async createRecordPage({ tenantId, userId, key, body }) {
     const app = await this.#app(tenantId, key);
     if (body.parentId) await this.#assertGroup(tenantId, app.id, body.parentId);
@@ -477,11 +495,7 @@ export class AppService {
     const related = async () => { // one "Related" tab: every related list stacked, collapsible, with a New button and a View all link
       if (!relations.length) return;
       const tab = await mk('Related', 'tab');
-      for (const rel of relations.slice(0, 4)) {
-        const list = await quiet(await add(tab, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: true, collapsible: true, settings: { pageSize: 5, density: 'compact' } }));
-        await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'add_new', label: 'New', icon: 'plus', style: 'default', openMode: 'drawer' } });
-        await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'custom', label: 'View all', icon: 'chevron-right', style: 'link', openMode: 'none' } });
-      }
+      for (const rel of relations.slice(0, 4)) await this.#relatedList(tenantId, userId, tab, rel);
     };
     const button = (blockId, label, icon, style = 'default') => this.addAction({ tenantId, userId, blockId, body: { scope: 'block', kind: 'custom', label, icon, style, openMode: 'none' } });
     if (!odoo) {
@@ -495,7 +509,7 @@ export class AppService {
       await button(pathBlock.id, 'Mark status as complete', 'check', 'primary');
       await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
       await related();
-      const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
+      const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity', collapsible: true }));
       for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await button(feed.id, label, icon);
       if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: first.object.pluralLabel, collapsible: true, collapsed: false, settings: { columns: 1, pageSize: 4 } }));
     } else {
@@ -507,7 +521,7 @@ export class AppService {
       await quiet(await add(main, { kind: 'record_header', objectId, title: 'Title', showTitle: false, settings: { look: 'sheet' } }));
       await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'plain', layout: 'horizontal' } }));
       await related();
-      const chatter = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Chatter' }));
+      const chatter = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Chatter', collapsible: true }));
       for (const [label, icon, style] of [['Send message', 'mail', 'primary'], ['Log note', 'edit', 'default'], ['Activity', 'clock', 'default']]) await button(chatter.id, label, icon, style);
     }
     await this.#changed(tenantId, userId, 'record-page', `Created the details page ${body.title}`);

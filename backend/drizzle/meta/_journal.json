@@ -358,6 +358,13 @@
       "when": 1796298000000,
       "tag": "0050_odoo_record_page",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796384000000,
+      "tag": "0051_related_links",
+      "breakpoints": true
     }
   ]
 }

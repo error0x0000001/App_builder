@@ -55,7 +55,7 @@ export const BLOCK_KINDS = {
   path: { label: 'Path', icon: 'chevron-right', description: 'The stages of a record as a row of chevrons, with the current one highlighted.', needsObject: true, fields: null, table: 'block_path_settings',
     settings: [s.field('stageField', 'stage_field', 'Stage field'), s.enum('look', 'look', 'Look', [{ value: 'chevrons', label: 'Chevrons (Salesforce)' }, { value: 'statusbar', label: 'Status bar, buttons first (Odoo)' }], 'chevrons')], actions: A(['custom']), defaults: { block: [], row: [] }, defaultFields: 0 },
   smart_buttons: { label: 'Smart buttons', icon: 'grid', description: 'Odoo-style tiles: a count and a label for each kind of related record; clicking one opens its list.', needsObject: true, fields: null, table: 'block_smart_settings',
-    settings: [s.int('maxButtons', 'max_buttons', 'Most buttons', 6, 1, 12)], actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
+    settings: [s.int('maxButtons', 'max_buttons', 'Most buttons', 6, 1, 12), s.enum('style', 'style', 'Look', [{ value: 'tiles', label: 'Tiles (Odoo smart buttons)' }, { value: 'links', label: 'Links (Salesforce quick links)' }], 'tiles')], actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
   buttons: { label: 'Buttons', icon: 'zap', description: 'A row of buttons only — put it anywhere, for example under the header of a record.', needsObject: false, fields: null, table: null, settings: [],
     actions: A(['edit', 'print', 'delete', 'add_new', 'refresh', 'custom']), defaults: { block: ['edit', 'print'], row: [] }, defaultFields: 0 },
   list: { label: 'Card list', scoped: true, icon: 'grid', description: 'Records as cards.', needsObject: true, fields: 'fields', table: 'block_list_settings',

@@ -17,7 +17,12 @@ const RECORD_COMPONENTS = [
   { group: 'Record', id: 'quick', label: 'Quick actions', icon: 'zap', description: 'A row of action buttons.', kind: 'buttons', title: 'Actions', showTitle: false, noObject: true },
   { group: 'Record', id: 'smart', label: 'Smart buttons', icon: 'grid', description: 'Counts of related records (Odoo style).', kind: 'smart_buttons', title: 'Related', showTitle: false },
   { group: 'Related', id: 'related', label: 'Related list', icon: 'table', description: 'Records of another object that belong to this one.', kind: 'table', needs: 'related', collapsible: true },
-  { group: 'Related', id: 'activity', label: 'Activity', icon: 'activity', description: 'Timeline of what happened to this record.', kind: 'timeline', title: 'Activity' },
+  { group: 'Record', id: 'section', label: 'Field section', icon: 'layers', description: 'A collapsible group of fields — add several to build an accordion.', kind: 'details', title: 'Section', settings: { columns: 2, style: 'sections' }, collapsible: true },
+  { group: 'Related', id: 'related-all', label: 'Related lists', icon: 'table', description: 'One collapsible list for every object that points at this one.', needs: 'all' },
+  { group: 'Related', id: 'quicklinks', label: 'Related list quick links', icon: 'link', description: 'Links with a count that jump to each related list.', kind: 'smart_buttons', title: 'Related lists', settings: { style: 'links' } },
+  { group: 'Related', id: 'quickstats', label: 'Quick stats', icon: 'poll', description: 'Counts of related records by stage in one slim row.', kind: 'stats', needs: 'related', showTitle: false, settings: { style: 'compact', cardLimit: 6, showTrend: false } },
+  { group: 'Related', id: 'activity', label: 'Activity', icon: 'activity', description: 'Collapsible timeline with Log a call, New task and Email.', kind: 'timeline', title: 'Activity', collapsible: true, buttons: [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']] },
+  { group: 'Related', id: 'chatter', label: 'Chatter', icon: 'chat', description: 'Collapsible feed with Send message, Log note and Activity.', kind: 'timeline', title: 'Chatter', collapsible: true, buttons: [['Send message', 'mail', 'primary'], ['Log note', 'edit'], ['Activity', 'clock']] },
   { group: 'Content', id: 'chart', label: 'Report chart', icon: 'poll', description: 'A chart over any object.', kind: 'chart', needs: 'object' },
   { group: 'Content', id: 'text', label: 'Rich text', icon: 'type', description: 'Headings, paragraphs and lists.', kind: 'markdown', noObject: true },
   { group: 'Content', id: 'embed', label: 'Embed', icon: 'external', description: 'Another web page inside this one.', kind: 'iframe', noObject: true },
@@ -30,20 +35,26 @@ export function AddBlockDialog({ open, onClose, tabId, columnId, meta }) {
   const [kind, setKind] = useState(null); const [objectId, setObjectId] = useState(''); const [title, setTitle] = useState(''); const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
   const objects = useQuery({ queryKey: ['objects', 'for-blocks'], queryFn: () => objectsApi.list({ limit: 200 }), staleTime: 30_000, enabled: open });
   const k = meta.blockKinds.find((x) => x.id === kind);
-  const pickPreset = (c) => { setPreset(c); setKind(c.kind); setTitle(''); setObjectId(''); if (!c.needs) addPreset(c, null); };
+  const pickPreset = (c) => { setPreset(c); setKind(c.kind ?? 'table'); setTitle(''); setObjectId(''); if (!c.needs || c.needs === 'all') addPreset(c, null); };
   const addPreset = async (c, target) => {
     setBusy(true); setError(null);
     try {
-      let relatedField;
+      if (c.needs === 'all') { await run(() => appsApi.addRelatedLists(tabId, { columnId })); onClose(); return; }
+      let relatedField; let settings = c.settings; let o2 = null;
       let objId = c.noObject ? undefined : frame.object.id;
       if (c.needs === 'object') objId = target;
       if (c.needs === 'related') {
-        const o = await objectsApi.get(target);
+        const o = await objectsApi.get(target); o2 = o.object ?? o;
         const f = (o.fields ?? []).find((x) => x.active && ['lookup', 'master_detail'].includes(x.type) && String(x.settings?.target ?? '').toLowerCase() === frame.object.key.toLowerCase());
         if (!f) throw new Error(`${o.object?.label ?? o.label ?? 'That object'} has no lookup field that points at ${frame.object.label}. Add one under Setup › Object Manager.`);
         objId = target; relatedField = f.key;
+        if (c.kind === 'stats') { const g = (o.fields ?? []).find((x) => x.active && ['picklist', 'status_path'].includes(x.type)); if (g) settings = { ...settings, groupField: g.key }; }
       }
-      await run(() => appsApi.addBlock(tabId, { kind: c.kind, objectId: objId, title: title || c.title, showTitle: c.showTitle, settings: c.settings, collapsible: c.collapsible, relatedField, columnId }));
+      await run(async () => {
+        const made = await appsApi.addBlock(tabId, { kind: c.kind, objectId: objId, title: title || c.title || (c.needs === 'related' ? `${o2?.label ?? ''}` : undefined), showTitle: c.showTitle, settings, collapsible: c.collapsible, relatedField, columnId });
+        for (const [label, icon, style] of c.buttons ?? []) await appsApi.addAction(made.id, { scope: 'block', kind: 'custom', label, icon, style: style ?? 'default', openMode: 'none' });
+        return made;
+      });
       onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
@@ -54,7 +65,7 @@ export function AddBlockDialog({ open, onClose, tabId, columnId, meta }) {
   };
   return (
     <Modal open={open} onClose={onClose} icon={k?.icon ?? 'layers'} title={k ? `Add a ${k.label.toLowerCase()}` : 'Add a block'} description={k ? k.description : 'Choose what to put on the page.'}
-      footer={k ? <div className="flex items-center justify-between"><Button variant="ghost" onClick={() => { setKind(null); setPreset(null); }}><Icon name="chevron-left" />Change block</Button><Button loading={busy} disabled={(preset ? Boolean(preset.needs) : k.needsObject) && !objectId} onClick={create}>Add block</Button></div> : null}>
+      footer={k ? <div className="flex items-center justify-between"><Button variant="ghost" onClick={() => { setKind(null); setPreset(null); }}><Icon name="chevron-left" />Change block</Button><Button loading={busy} disabled={(preset ? Boolean(preset.needs) && preset.needs !== 'all' : k.needsObject) && !objectId} onClick={create}>Add block</Button></div> : null}>
       {!k ? (
         <div className="space-y-5">
           {frame && ['Record', 'Related', 'Content'].map((g) => (
@@ -82,7 +93,7 @@ export function AddBlockDialog({ open, onClose, tabId, columnId, meta }) {
         </div>
       ) : (
         <div className="space-y-5">
-          {(preset ? Boolean(preset.needs) : k.needsObject) && <Select label={preset?.needs === 'related' ? 'Related object' : 'Object'} required placeholder="Choose an object" hint={objects.data?.items?.length === 0 ? 'Create an object under Setup › Object Manager first.' : 'The records this block shows.'} options={(objects.data?.items ?? []).map((o) => ({ value: o.id, label: o.label }))} value={objectId} onChange={setObjectId} />}
+          {(preset ? Boolean(preset.needs) && preset.needs !== 'all' : k.needsObject) && <Select label={preset?.needs === 'related' ? 'Related object' : 'Object'} required placeholder="Choose an object" hint={objects.data?.items?.length === 0 ? 'Create an object under Setup › Object Manager first.' : 'The records this block shows.'} options={(objects.data?.items ?? []).map((o) => ({ value: o.id, label: o.label }))} value={objectId} onChange={setObjectId} />}
           <Input label="Title" hint="Optional." value={title} onChange={(e) => setTitle(e.target.value)} />
           <ErrorBox error={error} />
         </div>

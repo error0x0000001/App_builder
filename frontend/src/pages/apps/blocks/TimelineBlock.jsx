@@ -13,7 +13,7 @@ export default function TimelineBlock({ block, onSettings }) {
   const data = useBlockData(block.id, {}); const d = data.data;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings} card><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
   return (
-    <BlockFrame block={block} onSettings={onSettings} card>
+    <BlockFrame block={block} onSettings={onSettings} card actionsInBody>
       {!d ? <div className="grid place-items-center py-8"><Spinner /></div> : (
         <ol className="relative space-y-5 pb-1 pt-1">
           <span aria-hidden="true" className="absolute bottom-4 left-5 top-4 border-l border-dashed border-line-strong" />

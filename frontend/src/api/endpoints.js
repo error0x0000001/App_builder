@@ -277,6 +277,7 @@ export const appsApi = {
   updateTab: (id, body) => patch(`/apps/tabs/${id}`, body),
   deleteTab: (id) => del(`/apps/tabs/${id}`),
   addBlock: (tabId, body) => post(`/apps/tabs/${tabId}/blocks`, body),
+  addRelatedLists: (tabId, body) => post(`/apps/tabs/${tabId}/related-lists`, body),
   updateBlock: (id, body) => patch(`/apps/blocks/${id}`, body),
   deleteBlock: (id) => del(`/apps/blocks/${id}`),
   moveBlock: (id, direction) => post(`/apps/blocks/${id}/move`, { direction }),
