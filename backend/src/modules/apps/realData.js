@@ -16,7 +16,7 @@ const searchMeta = (objectFields) => ({
 });
 const choicesOf = (f) => (f?.type === 'status_path' ? f.settings?.stages : f?.settings?.values) ?? [];
 
-export async function realBlockData({ records, ctx, block, chosen, objectFields, query, label, relations }) {
+export async function realBlockData({ records, ctx, block, chosen, objectFields, query, label, relations, linkageOf = null }) {
   const objectId = block.object?.id; const s = block.settings ?? {};
   // the block's own data scope (Odoo's action domain) AND what the person searched / filtered (the facets)
   const filter = andTrees(block.dataScope ?? null, parseFilter(query.filter));
@@ -32,6 +32,10 @@ export async function realBlockData({ records, ctx, block, chosen, objectFields,
     return target ? { fieldKey: block.relatedField, recordId: target } : { fieldKey: block.relatedField, recordId: '' };
   };
 
+  // Row buttons with linkage rules: the server says, per row, which are hidden or disabled (the browser never evaluates a rule).
+  const ruled = (block.actions?.row ?? []).filter((a) => a.linkage?.length && !a.hidden);
+  const withState = (rows, items) => (ruled.length && linkageOf ? rows.map((r, i) => { const st = {}; for (const a of ruled) { const x = linkageOf(a, items[i]?.values); if (x.hidden || x.disabled) st[a.id] = x; } return Object.keys(st).length ? { ...r, actionState: st } : r; }) : rows);
+
   switch (block.kind) {
     case 'table': {
       if (query.groupBy) { // Odoo's web_read_group: groups with counts and sums; a group's rows are a normal call with its condition added to `filter`
@@ -41,7 +45,7 @@ export async function realBlockData({ records, ctx, block, chosen, objectFields,
         return { grouped: true, columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), groups: r.groups, hasMore: r.hasMore, groupField: r.field, grain: r.grain, search: searchMeta(objectFields), sample: false };
       }
       const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort ?? s.defaultSortField, dir: query.dir ?? s.defaultSortDir ?? 'desc', pageSize: query.pageSize ?? s.pageSize ?? 20, cursor: query.cursor ?? null, count: block.relatedField && !query.cursor ? 'capped' : 'none', related: await relatedTo(), filter });
-      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: await records.cells(ctx, out.items, chosen), total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, pageSize: out.pageSize, search: searchMeta(objectFields), sample: false };
+      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: withState(await records.cells(ctx, out.items, chosen), out.items), total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, pageSize: out.pageSize, search: searchMeta(objectFields), sample: false };
     }
     case 'list': {
       const title = objectFields.find((f) => f.key === s.titleField) ?? chosen[0] ?? objectFields[0];

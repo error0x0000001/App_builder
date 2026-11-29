@@ -113,4 +113,29 @@ describe('scripts: code with a trigger', () => {
     assert.equal(ok.status, 201);
     const run = await c.post(`/scripts/${ok.body.script.id}/run`, {}); assert.equal(run.status, 200); assert.equal(run.body.ok, true); assert.equal(run.body.value, 1);
   });
+
+  it('button settings: linkage rules decide per record (and the server enforces them), a link button stores its address', async () => {
+    const c = await boss(); const d = await deal(c); const R = `/records/${d.id}`;
+    await c.post('/apps', { key: 'sales2', label: 'Sales' });
+    const page = (await c.get(`/apps/pages/${(await c.get('/apps/sales2')).body.routes[0].id}`)).body;
+    const table = (await c.post(`/apps/tabs/${page.tabId}/blocks`, { kind: 'table', objectId: d.id })).body;
+    const won = (await c.post(R, { values: { name: 'Won deal', amount: '5', stage: 'won' } })).body.record;
+    const open = (await c.post(R, { values: { name: 'Open deal', amount: '5', stage: 'open' } })).body.record;
+    const made = (await c.post(`/apps/blocks/${table.id}/actions`, { scope: 'row', kind: 'custom', label: 'Touch' })).body; const act = made.action ?? made;
+    const rule = { condition: { ref: 'this.stage', operator: 'eq', value: 'won' }, effect: 'disabled' };
+    assert.equal((await c.patch(`/apps/actions/${act.id}`, { behavior: 'update_record', assign: { amount: '9' }, linkage: [rule], confirmEnabled: true, confirmTitle: 'Sure?', popupSize: 'large', iconOnly: true })).status, 200);
+    // the table says, per row, what the button may do
+    const dataRes = await c.get(`/apps/blocks/${table.id}/data`); const rows = dataRes.body.rows;
+    assert.equal(rows.find((r) => r.id === won.id).actionState[act.id].disabled, true);
+    assert.equal(rows.find((r) => r.id === open.id).actionState, undefined);
+    // and the server refuses what the rule disables, even when the browser is bypassed
+    assert.equal((await c.post(`/apps/actions/${act.id}/run`, { recordId: won.id })).status, 400);
+    assert.equal((await c.post(`/apps/actions/${act.id}/run`, { recordId: open.id })).status, 200);
+    assert.equal((await c.patch(`/apps/tabs/${page.tabId}`, { title: 'Pipeline' })).status, 200, 'renaming a tab works'); // regression: an older edit made this fail
+    // a link button keeps its address
+    const link = (await c.post(`/apps/blocks/${table.id}/actions`, { scope: 'row', kind: 'link', label: 'Open site' })).body; const l = link.action ?? link;
+    assert.equal((await c.patch(`/apps/actions/${l.id}`, { linkUrl: 'https://example.com/deals/{{id}}', linkNewWindow: true })).status, 200);
+    const bundle = (await c.get(`/apps/pages/${page.routeId ?? (await c.get('/apps/sales2')).body.routes[0].id}`)).body;
+    const stored = JSON.stringify(bundle).includes('https://example.com/deals/{{id}}'); assert.equal(stored, true);
+  });
 });

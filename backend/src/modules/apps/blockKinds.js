@@ -28,6 +28,7 @@ export const ACTION_KINDS = [
   { id: 'edit', label: 'Edit', icon: 'edit', style: 'link', openMode: 'drawer', scope: 'both' },
   { id: 'duplicate', label: 'Duplicate', icon: 'copy', style: 'link', openMode: 'drawer', scope: 'row' },
   { id: 'delete', label: 'Delete', icon: 'trash', style: 'danger', openMode: 'modal', scope: 'both' },
+  { id: 'link', label: 'Link', icon: 'link', style: 'default', openMode: 'none', scope: 'both' },
   { id: 'custom', label: 'Button', icon: 'zap', style: 'default', openMode: 'none', scope: 'both' },
 ];
 export const ACTION_STYLES = ['primary', 'default', 'danger', 'link'];
@@ -40,7 +41,7 @@ const A = (block = [], row = []) => ({ block, row });
 export const BLOCK_KINDS = {
   table: { label: 'Table', scoped: true, icon: 'table', description: 'Rows of an object in a table, with a toolbar and row buttons.', needsObject: true, fields: 'columns', table: 'block_table_settings',
     settings: [s.int('pageSize', 'page_size', 'Rows per page', 20, 5, 200), s.enum('density', 'density', 'Row height', ['compact', 'normal', 'comfortable'], 'normal'), s.bool('rowNumbers', 'row_numbers', 'Show row numbers'), s.bool('stickyHeader', 'sticky_header', 'Keep the header in view', true), s.bool('striped', 'striped', 'Striped rows', true), s.bool('selectable', 'selectable', 'Let people select rows'), s.bool('quickEdit', 'quick_edit', 'Quick edit cells'), s.bool('showTotal', 'show_total', 'Show the record count', true), s.field('defaultSortField', 'default_sort_field', 'Sort by'), s.enum('defaultSortDir', 'default_sort_dir', 'Sort order', [{ value: 'asc', label: 'Ascending' }, { value: 'desc', label: 'Descending' }], 'asc')],
-    actions: A(['add_new', 'filter', 'refresh', 'bulk_edit', 'delete', 'export', 'import', 'print', 'custom'], ['view', 'edit', 'duplicate', 'delete', 'custom']), defaults: { block: ['add_new', 'filter', 'refresh'], row: ['view', 'edit', 'delete'] }, defaultFields: 6 },
+    actions: A(['add_new', 'filter', 'refresh', 'bulk_edit', 'delete', 'export', 'import', 'print', 'link', 'custom'], ['view', 'edit', 'duplicate', 'delete', 'link', 'custom']), defaults: { block: ['add_new', 'filter', 'refresh'], row: ['view', 'edit', 'delete'] }, defaultFields: 6 },
   form: { label: 'Form', icon: 'edit', description: 'Fields of an object to fill in.', needsObject: true, fields: 'fields', table: 'block_form_settings',
     settings: [s.enum('mode', 'mode', 'Creates or edits', [{ value: 'create', label: 'Creates a record' }, { value: 'edit', label: 'Edits a record' }], 'create'), s.enum('layout', 'layout', 'Labels', [{ value: 'vertical', label: 'Above the field' }, { value: 'horizontal', label: 'Beside the field' }], 'vertical'), s.int('columns', 'columns', 'Columns', 1, 1, 3), s.enum('afterSubmit', 'after_submit', 'After saving', [{ value: 'clear', label: 'Clear the form' }, { value: 'keep', label: 'Keep the values' }], 'clear')],
     actions: A(['submit', 'reset', 'custom']), defaults: { block: ['submit', 'reset'], row: [] }, defaultFields: 8 },

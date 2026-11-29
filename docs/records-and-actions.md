@@ -61,3 +61,29 @@ Search is the weak spot and is not fixed: every synthetic name starts with the s
 * Searching every text-typed column (including choice columns) forced a sequential scan; only indexed search fields are searched.
 * `ALTER TABLE … ADD COLUMN IF NOT EXISTS` takes an exclusive lock even when nothing is added; columns are checked first. Index builds on a big table never run inside a request (`RecordService.reindex`, `CREATE INDEX CONCURRENTLY`).
 * `AccessService` cached `Map`s; the cache stores JSON, so after a restart a Redis hit returned `{}` and every permission check failed. Plain objects now.
+
+
+## NocoBase actions, read in the code (second pass)
+
+Read: `plugin-action-{bulk-update,bulk-edit,duplicate}/src/server` (empty plugins: **no server code**, the client composes the core `update` / `create`
+resource actions), `plugin-action-custom-request/src/server/actions/send.ts` + `collections/customRequest.ts`, `plugin-action-export/src/server/actions/export-xlsx.ts`,
+`packages/core/client/src/schema-component/antd/action/Action.Designer.tsx` (every per-button setting: `ButtonEditor`, `AssignedFieldValues`, `SkipValidation`,
+`AfterSuccess`, `SecondConFirm`, `RefreshDataBlockRequest`), `modules/actions/{submit,update-record,save-record}/*Settings.tsx` (which settings each button offers), and
+`docs/docs/en/interface-builder/actions/**` (per-type docs).
+
+| NocoBase setting | Where | Ours |
+|---|---|---|
+| Edit button: title, icon, icon only, colour, type (default / primary / dashed / text / danger) | `ButtonEditor` | label, icon, style (4). **Added:** icon only |
+| Linkage rules: show / hide / enable / disable a button by a condition on the record, user, device | `SchemaSettingsLinkageRules`, `linkage-rule.md` | **Added** `linkage` (condition tree + effect), evaluated on the server per record |
+| Secondary confirmation: title + content, variables | `SecondConFirm` | **Added** `confirm_*` (was delete only) |
+| Assign field values (constant or variable) | `AssignedFieldValues` | `block_action_values` (update_record) — kept |
+| Skip required validation | `SkipValidation` | **Added** `skip_validation` (submit) |
+| After successful submission: message, auto / manual close, stay / previous / redirect (link with variables), refresh blocks | `AfterSuccess` | **Added** `after_success` |
+| Popup: drawer / dialog / sub-page, size large / medium / small | `edit-popup.md` | open mode kept; **added** `popup_size` |
+| Bind workflow: before / after action events, several, sync first | `bind-workflow.md` | **Scripts replace workflows:** `before_script_id` / `after_script_id` on a button |
+| Link action: URL with variables, new window | `link.md` | **Added** kind `link` |
+| Custom request: method, URL, headers, params, body, timeout, response type, roles; server-side axios | `send.ts` | a script with `http.request` (same job, no second mechanism) |
+| Bulk update / bulk edit: scope selected / all, assigned values; edit modes do not update / change to / clear | `bulk-update.md`, `bulk-edit.md` | see "Bulk" below |
+| Duplicate: direct, or into a form with template fields; skips keys, unique, sequence, password, created / updated | `duplicate.md` | direct duplicate only (filters the same fields); form mode **not built** |
+| Export: chosen fields (3 levels), xlsx, one export at a time (mutex) | `export-xlsx.ts` | CSV streamed; field choice **not built** |
+| Import: xlsx template, per-type parsing | `import.md` | **not built** |

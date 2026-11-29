@@ -7,6 +7,7 @@ import { Icon } from '../../../components/ui/Icon.jsx';
 import { Input } from '../../../components/ui/Input.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { Modal } from './Modal.jsx';
+import { ActionSettingsModal } from './ActionSettingsModal.jsx';
 import { Switch } from '../../../components/ui/Switch.jsx';
 import { SwitchGroup } from '../../../components/ui/SwitchGroup.jsx';
 import { Tabs } from '../../../components/ui/Tabs.jsx';
@@ -102,7 +103,7 @@ function ActionScope({ block, kind, meta, send, scope }) {
   const { appKey } = useParams(); const app = useApp(appKey);
   const pages = (app.data?.routes ?? []).filter((r) => r.type === 'page' && r.recordObjectId); // details pages a button can open
   const sort = useSortable({ ids: list.map((a) => a.id), onReorder: (ids) => send(() => appsApi.orderActions(block.id, scope, ids)).catch(() => {}) });
-  const [adding, setAdding] = useState(null);
+  const [adding, setAdding] = useState(null); const [more, setMore] = useState(null);
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-semibold text-ink">{scope === 'block' ? 'Toolbar' : 'On each row'}</h3>
@@ -115,6 +116,7 @@ function ActionScope({ block, kind, meta, send, scope }) {
               <Icon name={a.icon || 'zap'} className="size-4 text-muted" /><span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{a.label}</span><Badge>{a.kind}</Badge>
               <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => send(() => appsApi.orderActions(block.id, scope, move(list, i, -1).map((x) => x.id)))}><Icon name="chevron-up" className="size-4" /></Button>
               <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === list.length - 1} onClick={() => send(() => appsApi.orderActions(block.id, scope, move(list, i, 1).map((x) => x.id)))}><Icon name="chevron-down" className="size-4" /></Button>
+              <Button size="icon" variant="ghost" aria-label="Button settings" onClick={() => setMore(a)}><Icon name="settings" className="size-4" /></Button>
               <Button size="icon" variant="ghost" aria-label="Remove button" onClick={() => send(() => appsApi.deleteAction(a.id))}><Icon name="trash" className="size-4" /></Button>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
@@ -129,6 +131,7 @@ function ActionScope({ block, kind, meta, send, scope }) {
         ))}
       </div>
       {sort.indicator}
+      {more && <ActionSettingsModal block={block} action={more} onClose={() => setMore(null)} />}
       <Select aria-label={`Add a ${scope} button`} placeholder="Add a button…" options={kind.actions[scope].map((id) => ({ value: id, label: meta.actionKinds.find((x) => x.id === id).label }))} value={adding ?? ''} onChange={(id) => { setAdding(null); if (id) send(() => appsApi.addAction(block.id, { scope, kind: id })); }} />
     </section>
   );

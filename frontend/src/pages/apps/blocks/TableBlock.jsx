@@ -29,7 +29,7 @@ export default function TableBlock({ block, onSettings }) {
   const columns = [
     ...(s.rowNumbers ? [{ key: '#', label: '#', width: 64, render: (r) => from + rows.indexOf(r) }] : []),
     ...(data.data?.columns ?? []).map((c) => ({ key: c.key, label: c.label, sortable: true, width: c.width ?? 180, render: (r) => <Cell type={c.type} value={r.cells[c.key]} /> })),
-    ...(block.actions.row.length ? [{ key: '__actions', label: '', width: Math.max(120, block.actions.row.length * 84), align: 'right', render: (r) => <ActionBar blockId={block.id} recordId={r.id} actions={block.actions.row} className="flex justify-end gap-1" /> }] : []),
+    ...(block.actions.row.length ? [{ key: '__actions', label: '', width: Math.max(120, block.actions.row.length * 84), align: 'right', render: (r) => <ActionBar blockId={block.id} recordId={r.id} actions={block.actions.row} state={r.actionState} className="flex justify-end gap-1" /> }] : []),
   ];
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for this table in its settings.</p></BlockFrame>;
   return (

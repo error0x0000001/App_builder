@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
+import { evaluateCondition } from '../objects/engine/conditions.js';
 import { realBlockData } from './realData.js';
 import { andTrees, parseFilter } from '../records/filter.js';
 import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
@@ -449,9 +450,30 @@ export class AppService {
    * and "next stage". Opening a form is the popup's job; a form's own Submit saves through the records API. Permissions are the records',
    * so a person who may not delete can't delete from a button either.
    */
+  /** What a button's linkage rules say about one record (NocoBase's action linkage rules): hidden / disabled by a condition on the record, the user and the time. */
+  static linkageState(action, values, who) {
+    const state = {};
+    for (const rule of action.linkage ?? []) if (evaluateCondition(rule.condition, { this: values ?? {}, user: { id: who?.userId, role: who?.role }, now: new Date() })) state[rule.effect] = true;
+    return state;
+  }
+
+  /** A button's server side: the linkage rules are checked here, then it runs (a script, or one of the older built-in behaviours). */
   async runAction({ tenantId, actionId, who, body }) {
-    if (!this.records) throw new ValidationError({ action: 'Records are not available' });
     const action = await this.r.action(tenantId, actionId); if (!action) throw new NotFoundError('Button not found');
+    const ids = [...new Set(body.recordIds ?? (body.recordId ? [body.recordId] : []))];
+    if (action.linkage?.length) { // the server decides, the browser only hides: a hidden or disabled button refuses
+      const raw = await this.r.block(tenantId, action.blockId); const objectId = await this.#actionObject(tenantId, raw);
+      for (const id of ids) {
+        const rec = objectId && this.records ? await this.records.get({ tenantId, ...who }, objectId, id).catch(() => null) : null;
+        const st = AppService.linkageState(action, rec?.values, who);
+        if (st.hidden || st.disabled) throw new ValidationError({ action: `${action.label} is not available for this record` });
+      }
+    }
+    return this.#runAction({ tenantId, action, who, body });
+  }
+
+  async #runAction({ tenantId, action, who, body }) {
+    if (!this.records) throw new ValidationError({ action: 'Records are not available' });
     const raw = await this.r.block(tenantId, action.blockId);
     if (action.behavior === 'script') { // NocoBase's custom-action trigger, as a script: for one record, several, or none
       if (!this.scripts || !action.scriptId) throw new ValidationError({ action: 'This button has no script' });
@@ -664,7 +686,7 @@ export class AppService {
     const b = { id: block.id, objectId: block.object?.id ?? block.id, settings: block.settings, salt: block.relatedField && query.recordId ? saltOf(query.recordId) : null };
     if (who && this.records && block.object) { // the object has a record table: show its rows (sample data otherwise)
       const relations = block.kind === 'smart_buttons' ? (await this.#relationsOf(tenantId, block.object)).map((r) => ({ objectId: r.object.id, label: r.object.pluralLabel, via: r.via })) : [];
-      const real = await realBlockData({ records: this.records, ctx: { tenantId, ...who }, block, chosen, objectFields, query, label: block.object.label, relations });
+      const real = await realBlockData({ records: this.records, ctx: { tenantId, ...who }, block, chosen, objectFields, query, label: block.object.label, relations, linkageOf: (a, values) => AppService.linkageState(a, values, who) });
       if (real) return real;
     }
     switch (block.kind) {
