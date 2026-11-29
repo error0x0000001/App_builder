@@ -12,6 +12,25 @@ const FIRST = 'polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100
 export default function PathBlock({ block, onSettings }) {
   const data = useBlockData(block.id, {}); const d = data.data;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
+  if (block.settings.look === 'statusbar') {
+    return (
+      <BlockFrame block={block} onSettings={onSettings} hideHeader card>
+        {!d ? <div className="grid place-items-center py-2"><Spinner /></div> : (
+          <div className="flex flex-wrap items-center gap-3 py-0.5">
+            <ActionBar actions={block.actions.block} />
+            <ol className="ml-auto flex min-w-0 flex-wrap items-center gap-1" aria-label={d.fieldLabel ?? 'Stages'}>
+              {d.stages.map((st, i) => (
+                <li key={st.value} aria-current={i === d.current ? 'step' : undefined} className="flex items-center gap-1">
+                  {i > 0 && <Icon name="chevron-right" className="size-3.5 text-muted" />}
+                  <span className={cn('rounded-full px-3 py-1 text-sm', i === d.current ? 'bg-accent font-semibold text-accent-ink' : i < d.current ? 'font-medium text-link' : 'text-muted')}>{st.label}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </BlockFrame>
+    );
+  }
   return (
     <BlockFrame block={block} onSettings={onSettings} hideHeader card>
       {!d ? <div className="grid place-items-center py-3"><Spinner /></div> : (

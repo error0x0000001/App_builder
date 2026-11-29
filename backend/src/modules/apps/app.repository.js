@@ -50,10 +50,10 @@ export class AppRepository {
 
   // ----------------------------------------------------------------------------------------------------------- routes and tabs
 
-  routes(appId) { return this.#rows(sql`select id, parent_id, type, title, icon, link_url, sort_order, hidden, show_header, enable_tabs, record_object_id, show_side from app_routes where app_id = ${appId} order by sort_order, id`).then((r) => r.map(camel)); }
+  routes(appId) { return this.#rows(sql`select id, parent_id, type, title, icon, link_url, sort_order, hidden, show_header, enable_tabs, record_object_id, show_side, record_look from app_routes where app_id = ${appId} order by sort_order, id`).then((r) => r.map(camel)); }
   async route(tenantId, id) { const r = await this.#one(sql`select r.*, a.key as app_key from app_routes r join apps a on a.id = r.app_id where r.tenant_id = ${tenantId} and r.id = ${id}`); return r && camel(r); }
   async createRoute(v) {
-    const r = await this.#one(sql`insert into app_routes (id, tenant_id, app_id, parent_id, type, title, icon, link_url, hidden, record_object_id, show_side, sort_order) values (${uuidv7()}, ${v.tenantId}, ${v.appId}, ${v.parentId ?? null}, ${v.type}, ${v.title}, ${v.icon ?? ''}, ${v.linkUrl ?? null}, ${Boolean(v.hidden)}, ${v.recordObjectId ?? null}, ${Boolean(v.showSide)},
+    const r = await this.#one(sql`insert into app_routes (id, tenant_id, app_id, parent_id, type, title, icon, link_url, hidden, record_object_id, show_side, record_look, sort_order) values (${uuidv7()}, ${v.tenantId}, ${v.appId}, ${v.parentId ?? null}, ${v.type}, ${v.title}, ${v.icon ?? ''}, ${v.linkUrl ?? null}, ${Boolean(v.hidden)}, ${v.recordObjectId ?? null}, ${Boolean(v.showSide)}, ${v.recordLook ?? 'salesforce'},
       (select coalesce(max(sort_order), 0) + ${GAP} from app_routes where app_id = ${v.appId} and parent_id is not distinct from ${v.parentId ?? null})) returning *`);
     return camel(r);
   }

@@ -158,6 +158,12 @@ export function sampleHeader({ block, objectFields, fields, recordId, label }) {
   };
 }
 
+/** One tile per kind of related record, with how many the sample record has. */
+export function sampleSmartButtons({ block, relations, recordId }) {
+  const s = block.settings ?? {}; const { i, salt } = parseRecord(recordId);
+  return { buttons: relations.slice(0, s.maxButtons ?? 6).map((r) => { const g = rng(hash(`${r.objectId}:${i}:${salt ?? ''}`)); return { ...r, count: 1 + Math.floor(g() * 14) }; }), sample: true };
+}
+
 /** The stages of a record's stage field and where the sample record is. */
 export function samplePath({ block, objectFields, recordId }) {
   const s = block.settings ?? {}; const { i, salt } = parseRecord(recordId);

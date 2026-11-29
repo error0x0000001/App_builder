@@ -174,7 +174,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       )}
       {error && <ErrorBox error={error} />}
       {frame && renderZone(frame.topTabId, frame.top, topSort, true)}
-      <div className={frame?.showSide ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]' : 'contents'}>
+      <div className={frame?.showSide ? (frame.look === 'odoo' ? 'grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_24rem]' : 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]') : 'contents'}>
         <div className={frame ? 'min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4' : 'contents'}>
         {(visibleTabs.length > 1 || studio) && (
           <div className="flex items-center gap-2">

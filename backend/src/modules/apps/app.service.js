@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
-import { samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
+import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
 const TTL = { ttlMs: 300_000 };
@@ -162,7 +162,7 @@ export class AppService {
       if (route.recordObjectId) { // a details page: the frame around the tabs — a top zone and an optional right-hand column
         const top = all.find((t) => t.kind === 'top'); const side = all.find((t) => t.kind === 'side');
         const object = await this.objectDefs.get(tenantId, route.recordObjectId).then((o) => ({ id: o.object.id, key: o.object.key, label: o.object.label, pluralLabel: o.object.pluralLabel })).catch(() => null);
-        out.frame = { object, showSide: route.showSide, topTabId: top?.id ?? null, sideTabId: side?.id ?? null, top: top ? await this.#layout(tenantId, top.id) : { rows: [] }, side: side ? await this.#layout(tenantId, side.id) : { rows: [] } };
+        out.frame = { object, look: route.recordLook ?? 'salesforce', showSide: route.showSide, topTabId: top?.id ?? null, sideTabId: side?.id ?? null, top: top ? await this.#layout(tenantId, top.id) : { rows: [] }, side: side ? await this.#layout(tenantId, side.id) : { rows: [] } };
       }
       return out;
     });
@@ -450,47 +450,66 @@ export class AppService {
    * Creates a details page for an object from the template: a top zone (header, counts of the related records, buttons), tabs (Details and one per related
    * object, each a table scoped to the record) and a right-hand column (related list, activity). Everything it makes is an ordinary block the admin then edits.
    */
+  /** Objects that point at this one through a lookup (their fields, and the lookup's key). */
+  async #relationsOf(tenantId, target) {
+    const relations = [];
+    for (const item of (await this.objectDefs.listObjects(tenantId, { q: '', kind: 'all', archived: 'false', sort: 'label', order: 'asc', limit: 200, offset: 0 })).items) {
+      if (item.id === target.id) continue;
+      const other = await this.objectDefs.get(tenantId, item.id);
+      const via = other.fields.find((f) => f.active && ['lookup', 'master_detail'].includes(f.type) && String(f.settings?.target ?? '').toLowerCase() === target.key.toLowerCase());
+      if (via) relations.push({ object: other.object, fields: other.fields, via: via.key });
+    }
+    return relations;
+  }
   async createRecordPage({ tenantId, userId, key, body }) {
     const app = await this.#app(tenantId, key);
     if (body.parentId) await this.#assertGroup(tenantId, app.id, body.parentId);
     const target = await this.objectDefs.get(tenantId, body.objectId).catch(() => { throw new ValidationError({ objectId: 'Unknown object' }); });
     if (target.object.archivedAt) throw new ConflictError('That object is archived');
-    // objects that point at this one through a lookup
-    const relations = [];
-    for (const item of (await this.objectDefs.listObjects(tenantId, { q: '', kind: 'all', archived: 'false', sort: 'label', order: 'asc', limit: 200, offset: 0 })).items) {
-      if (item.id === target.object.id) continue;
-      const other = await this.objectDefs.get(tenantId, item.id);
-      const via = other.fields.find((f) => f.active && ['lookup', 'master_detail'].includes(f.type) && String(f.settings?.target ?? '').toLowerCase() === target.object.key.toLowerCase());
-      if (via) relations.push({ object: other.object, fields: other.fields, via: via.key });
-    }
-    const route = await this.r.createRoute({ tenantId, appId: app.id, type: 'page', title: body.title, icon: body.icon, parentId: body.parentId ?? null, hidden: true, recordObjectId: target.object.id, showSide: true });
+    const relations = await this.#relationsOf(tenantId, target.object);
+    const route = await this.r.createRoute({ tenantId, appId: app.id, type: 'page', title: body.title, icon: body.icon, parentId: body.parentId ?? null, hidden: true, recordObjectId: target.object.id, showSide: true, recordLook: body.look ?? 'salesforce' });
     const mk = async (title, kind) => (await this.r.createTab({ tenantId, routeId: route.id, title, kind })).id;
     const top = await mk('Top', 'top'); const main = await mk('Details', 'tab'); const side = await mk('Side', 'side');
     const add = (tabId, spec) => this.addBlock({ tenantId, userId, tabId, body: spec });
     const quiet = async (made) => { for (const aid of await this.r.actionsOf(made.id, 'block')) await this.r.deleteAction(tenantId, aid); return made; }; // the template puts the buttons in one row, not on every block
     const objectId = target.object.id;
-    // Salesforce-style: a compact highlights panel and the stage path above; the tabs on the left; activity (with its quick buttons) and related records on the right
-    await add(top, { kind: 'record_header', objectId, title: 'Highlights', showTitle: false, settings: { look: 'highlights' } }); // keeps its Edit and Print buttons
-    const pathBlock = await quiet(await add(top, { kind: 'path', objectId, title: 'Path', showTitle: false }));
-    const first = relations[0];
-    if (first) { // quick stats: how many related records, by stage — one slim row
-      const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
-      await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'compact', cardLimit: 6, showTrend: false, ...(group ? { groupField: group.key } : {}) } }));
-    }
-    await this.addAction({ tenantId, userId, blockId: pathBlock.id, body: { scope: 'block', kind: 'custom', label: 'Mark status as complete', icon: 'check', style: 'primary', openMode: 'none' } });
-    await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
-    // one "Related" tab (as Salesforce does): every related list stacked, collapsible, with a New button and a View all link
-    if (relations.length) {
-      const related = await mk('Related', 'tab');
+    const odoo = body.look === 'odoo'; const first = relations[0];
+    const related = async () => { // one "Related" tab: every related list stacked, collapsible, with a New button and a View all link
+      if (!relations.length) return;
+      const tab = await mk('Related', 'tab');
       for (const rel of relations.slice(0, 4)) {
-        const list = await quiet(await add(related, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: true, collapsible: true, settings: { pageSize: 5, density: 'compact' } }));
+        const list = await quiet(await add(tab, { kind: 'table', objectId: rel.object.id, relatedField: rel.via, title: rel.object.pluralLabel, showTitle: true, collapsible: true, settings: { pageSize: 5, density: 'compact' } }));
         await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'add_new', label: 'New', icon: 'plus', style: 'default', openMode: 'drawer' } });
         await this.addAction({ tenantId, userId, blockId: list.id, body: { scope: 'block', kind: 'custom', label: 'View all', icon: 'chevron-right', style: 'link', openMode: 'none' } });
       }
+    };
+    const button = (blockId, label, icon, style = 'default') => this.addAction({ tenantId, userId, blockId, body: { scope: 'block', kind: 'custom', label, icon, style, openMode: 'none' } });
+    if (!odoo) {
+      // Salesforce-style: a compact highlights panel, the stage path and quick stats above; the tabs on the left; activity (with its quick buttons) and related records on the right
+      await add(top, { kind: 'record_header', objectId, title: 'Highlights', showTitle: false, settings: { look: 'highlights' } }); // keeps its Edit and Print buttons
+      const pathBlock = await quiet(await add(top, { kind: 'path', objectId, title: 'Path', showTitle: false }));
+      if (first) { // quick stats: how many related records, by stage — one slim row
+        const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
+        await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'compact', cardLimit: 6, showTrend: false, ...(group ? { groupField: group.key } : {}) } }));
+      }
+      await button(pathBlock.id, 'Mark status as complete', 'check', 'primary');
+      await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
+      await related();
+      const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
+      for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await button(feed.id, label, icon);
+      if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: first.object.pluralLabel, collapsible: true, collapsed: false, settings: { columns: 1, pageSize: 4 } }));
+    } else {
+      // Odoo-style: the status bar with its action buttons is the control panel; the sheet holds smart buttons, the title, key figures and the fields, then a notebook of tabs;
+      // the chatter (send message, log note, activity) sits to the side on wide screens and below on narrow ones
+      const bar = await quiet(await add(top, { kind: 'path', objectId, title: 'Status', showTitle: false, settings: { look: 'statusbar' } }));
+      await button(bar.id, 'Mark complete', 'check', 'primary'); await button(bar.id, 'Mark lost', 'x');
+      if (relations.length) await quiet(await add(main, { kind: 'smart_buttons', objectId, title: 'Related records', showTitle: false }));
+      await quiet(await add(main, { kind: 'record_header', objectId, title: 'Title', showTitle: false, settings: { look: 'sheet' } }));
+      await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'plain', layout: 'horizontal' } }));
+      await related();
+      const chatter = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Chatter' }));
+      for (const [label, icon, style] of [['Send message', 'mail', 'primary'], ['Log note', 'edit', 'default'], ['Activity', 'clock', 'default']]) await button(chatter.id, label, icon, style);
     }
-    const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity' }));
-    for (const [label, icon] of [['Log a call', 'phone'], ['New task', 'check-square'], ['Email', 'mail']]) await this.addAction({ tenantId, userId, blockId: feed.id, body: { scope: 'block', kind: 'custom', label, icon, style: 'default', openMode: 'none' } });
-    if (first) await quiet(await add(side, { kind: 'list', objectId: first.object.id, relatedField: first.via, title: first.object.pluralLabel, collapsible: true, collapsed: false, settings: { columns: 1, pageSize: 4 } }));
     await this.#changed(tenantId, userId, 'record-page', `Created the details page ${body.title}`);
     return route;
   }
@@ -539,6 +558,7 @@ export class AppService {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });
       case 'record_header': return sampleHeader({ block: b, objectFields, fields: chosen, recordId: query.recordId, label: block.object?.label });
+      case 'smart_buttons': return sampleSmartButtons({ block: b, relations: (await this.#relationsOf(tenantId, block.object)).map((r) => ({ objectId: r.object.id, label: r.object.pluralLabel, via: r.via })), recordId: query.recordId });
       case 'path': return samplePath({ block: b, objectFields, recordId: query.recordId });
       case 'timeline': return sampleTimeline({ block: b, recordId: query.recordId });
       case 'details': return sampleRecordFields({ block: b, fields: chosen, recordId: query.recordId });

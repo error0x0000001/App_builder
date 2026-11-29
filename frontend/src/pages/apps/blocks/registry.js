@@ -12,6 +12,7 @@ export const BLOCKS = {
   record_header: lazy(() => import('./HeaderBlock.jsx')),
   timeline: lazy(() => import('./TimelineBlock.jsx')),
   path: lazy(() => import('./PathBlock.jsx')),
+  smart_buttons: lazy(() => import('./SmartButtonsBlock.jsx')),
   buttons: lazy(() => import('./ButtonsBlock.jsx')),
   kanban: lazy(() => import('./KanbanBlock.jsx')),
   calendar: lazy(() => import('./CalendarBlock.jsx')),

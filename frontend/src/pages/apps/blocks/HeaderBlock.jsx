@@ -15,6 +15,21 @@ export default function HeaderBlock({ block, onSettings }) {
   const data = useBlockData(block.id, {}); const d = data.data;
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object in the settings.</p></BlockFrame>;
   const hue = hueOf(d?.title ?? block.id);
+  if (d?.look === 'sheet') {
+    return (
+      <BlockFrame block={block} onSettings={onSettings} hideHeader bare>
+        <div className="space-y-4 py-1">
+          <div className="flex flex-wrap items-center gap-3"><h2 className="min-w-0 break-words text-3xl font-semibold tracking-tight text-ink">{d.title}</h2>{d.status && <Badge {...(TONE[d.status.color] ?? { tone: 'neutral' })}>{d.status.label}</Badge>}</div>
+          {d.subtitle && <p className="-mt-2 text-sm text-muted">{d.subtitle}</p>}
+          {d.facts.length > 0 && (
+            <dl className="flex flex-wrap gap-x-10 gap-y-3">
+              {d.facts.map((f) => (<div key={f.key} className="min-w-0"><dt className="truncate text-xs font-medium text-muted">{f.label}</dt><dd className="mt-0.5 min-w-0 truncate text-lg font-medium text-ink"><Cell type={f.type} value={f.value} /></dd></div>))}
+            </dl>
+          )}
+        </div>
+      </BlockFrame>
+    );
+  }
   if (d?.look === 'highlights') {
     return (
       <BlockFrame block={block} onSettings={onSettings} hideHeader card>

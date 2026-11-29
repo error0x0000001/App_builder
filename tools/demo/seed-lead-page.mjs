@@ -43,11 +43,12 @@ const app = await call('GET', '/apps/crm');
 const home = app.routes[0]; const homePage = await call('GET', `/apps/pages/${home.id}`);
 await call('PATCH', `/apps/routes/${home.id}`, { title: 'Leads', icon: 'users' });
 // the details page, created from the template
-const created = await call('POST', '/apps/crm/record-pages', { objectId: lead.id, title: 'Lead page', icon: 'file-search' });
+const created = await call('POST', '/apps/crm/record-pages', { objectId: lead.id, title: 'Lead page', icon: 'file-search', look: 'salesforce' });
+const odoo = await call('POST', '/apps/crm/record-pages', { objectId: lead.id, title: 'Lead page (Odoo look)', icon: 'file-search', look: 'odoo' });
 // the Leads list: a table whose View button opens that page
 const { id: tableId } = await call('POST', `/apps/tabs/${homePage.tabId}/blocks`, { kind: 'table', objectId: lead.id, title: 'Leads', showTitle: false, settings: { pageSize: 10 } });
 const page = await call('GET', `/apps/pages/${home.id}`);
 const table = page.layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === tableId);
 const view = table.actions.row.find((a) => a.kind === 'view');
 await call('PATCH', `/apps/actions/${view.id}`, { openMode: 'page', popupRouteId: created.route.id });
-console.log('CRM ready: /app/a/crm  (details page route', created.route.id + ')');
+console.log('CRM ready: /app/a/crm  (Salesforce-look details page route', created.route.id + ', Odoo-look', odoo.route.id + ')');
