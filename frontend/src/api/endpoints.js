@@ -330,3 +330,14 @@ export const designApi = {
   sitePreview: (id, page) => get(`/design/projects/${id}/site-preview${page ? `?page=${page}` : ''}`),
   exportUrl: (id, { artboard, download } = {}) => `/api/v1/design/projects/${id}/export${qs({ artboard, download: download ? 1 : undefined })}`,
 };
+
+export const scriptsApi = {
+  list: () => get('/scripts'),
+  get: (id) => get(`/scripts/${id}`),
+  create: (body) => post('/scripts', body),
+  update: (id, body) => patch(`/scripts/${id}`, body),
+  remove: (id) => del(`/scripts/${id}`),
+  check: (code) => post('/scripts/check', { code }),
+  run: (id, body) => post(`/scripts/${id}/run`, body ?? {}),
+  runs: (id) => get(`/scripts/${id}/runs`),
+};

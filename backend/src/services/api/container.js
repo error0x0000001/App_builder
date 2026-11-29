@@ -17,6 +17,7 @@ import { SessionService } from '../../modules/sessions/session.service.js';
 import { UserService } from '../../modules/users/user.service.js';
 import { AppService } from '../../modules/apps/app.service.js';
 import { DesignService } from '../../modules/design/design.service.js';
+import { ScriptService } from '../../modules/scripts/script.service.js';
 import { RecordService } from '../../modules/records/record.service.js';
 import { SequenceService } from '../../modules/objects/sequence.service.js';
 import { ObjectService } from '../../modules/objects/object.service.js';
@@ -108,6 +109,8 @@ export function createContainer({ boss }) {
   const access = new AccessService({ repos, cache, addons });
   const records = new RecordService({ db, repos, objectDefs, sequences, access, cache });
   appService.records = records; // blocks read real rows once an object has a record table
+  const scripts = new ScriptService({ db, repos, records, objectDefs, cache, boss, notifier, allowPrivateHosts: config.INTEGRATIONS_ALLOW_PRIVATE_HOSTS, inline: config.SCRIPTS_INLINE, logger });
+  records.scripts = scripts; appService.scripts = scripts;
   const setupRecords = new RecordsService({ cache, adapters: { ...createSetupAdapters({ db, tenants, invitations, sessions, repos, access, addonsEnabled: Boolean(addons) }), ...createAccessLists({ repos, cache, access, security: securityPolicy, addons }) } });
   const drive = new DriveService({
     db, storage: new LocalStorageDriver(config.STORAGE_DIR), cache, secret: config.JWT_SECRET,
@@ -135,5 +138,5 @@ export function createContainer({ boss }) {
   const deployments = createDeployments({ enabled: config.DEPLOYMENTS_ENABLED, db, secretBox, repos, integrations, notifier, boss, logger });
   const terminals = createTerminals({ deployments, tokens, membershipLookup, logger });
   const features = Object.freeze({ accessAddons: Boolean(addons), deployments: Boolean(deployments) });
-  return { deployments, terminals, integrations, features, linkPreviews, avatars, icons, people, chat, calls, presence, realtime, search, drive, users, access, securityPolicy, workspaces, objectDefs, records, appService, design, sequences, cache, usage, membershipLookup, setup, close, repos, tokens, rateLimit: createRateLimiters(repos.rateLimits), auth, password, mfa, sessions, tenants, invitations, users, audit, oauth };
+  return { deployments, terminals, integrations, features, linkPreviews, avatars, icons, people, chat, calls, presence, realtime, search, drive, users, access, securityPolicy, workspaces, objectDefs, records, scripts, appService, design, sequences, cache, usage, membershipLookup, setup, close, repos, tokens, rateLimit: createRateLimiters(repos.rateLimits), auth, password, mfa, sessions, tenants, invitations, users, audit, oauth };
 }

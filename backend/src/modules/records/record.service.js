@@ -303,6 +303,7 @@ export class RecordService {
   async create(ctx, objectId, input) {
     const { object, fields, stored, table } = await this.schema(ctx.tenantId, objectId, { create: true });
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'create');
+    if (this.scripts) input = await this.scripts.before('create', ctx, objectId, { values: input }); // may change the values or refuse the save
     this.#knownKeys(fields, input);
     const result = await this.objectDefs.evaluate({ tenantId: ctx.tenantId, objectId, body: { values: input, context: { mode: 'create' } }, person: await this.#person(ctx) });
     const bad = this.#errors(result); if (Object.keys(bad).length) throw new ValidationError(bad);
@@ -319,13 +320,16 @@ export class RecordService {
       await tx.execute(sql`insert into ${ident(table)} (id, tenant_id, workspace_id, created_by, updated_by${cols.length ? sql`, ${sql.join(cols, sql`, `)}` : sql``}) values (${id}, ${ctx.tenantId}, ${ctx.workspaceId ?? null}, ${ctx.userId}, ${ctx.userId}${vals.length ? sql`, ${sql.join(vals, sql`, `)}` : sql``})`);
     });
     await this.cache.bump(NS(objectId));
-    return this.get(ctx, objectId, id);
+    const created = await this.get(ctx, objectId, id);
+    await this.scripts?.after('create', ctx, objectId, { record: created });
+    return created;
   }
 
   async update(ctx, objectId, recordId, patch) {
     const { object, fields, stored, table } = await this.schema(ctx.tenantId, objectId, { create: true });
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'edit');
     const current = await this.get(ctx, objectId, recordId);
+    if (this.scripts) patch = await this.scripts.before('update', ctx, objectId, { values: patch, current, id: recordId });
     this.#knownKeys(fields, patch);
     const merged = { ...current.values, ...patch };
     const result = await this.objectDefs.evaluate({ tenantId: ctx.tenantId, objectId, body: { values: merged, original: current.values, context: { mode: 'edit' } }, person: await this.#person(ctx) });
@@ -338,15 +342,19 @@ export class RecordService {
     }
     await this.db.execute(sql`update ${ident(table)} set ${sql.join([...sets, sql`updated_at = now()`, sql`updated_by = ${ctx.userId}`], sql`, `)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
     await this.cache.bump(NS(objectId));
-    return this.get(ctx, objectId, recordId);
+    const updated = await this.get(ctx, objectId, recordId);
+    await this.scripts?.after('update', ctx, objectId, { record: updated, original: current, changedKeys: Object.keys(patch).filter((k) => JSON.stringify(current.values[k] ?? null) !== JSON.stringify(updated.values[k] ?? null)) });
+    return updated;
   }
 
   async remove(ctx, objectId, recordId) {
     const { object, table } = await this.schema(ctx.tenantId, objectId);
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'delete');
-    await this.get(ctx, objectId, recordId); // the same visibility rules as reading
+    const current = await this.get(ctx, objectId, recordId); // the same visibility rules as reading
+    if (this.scripts) await this.scripts.before('delete', ctx, objectId, { current, id: recordId });
     await this.db.execute(sql`delete from ${ident(table)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
     await this.cache.bump(NS(objectId));
+    await this.scripts?.after('delete', ctx, objectId, { record: current, original: current });
   }
 
   #knownKeys(fields, input) {

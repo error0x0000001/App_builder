@@ -18,6 +18,7 @@ export const NAV = {
     { to: '/app', end: true, icon: 'home', label: 'Home' },
     { to: '/app/members', icon: 'users', label: 'Members' },
     { to: '/app/workspaces', icon: 'building', label: 'Workspaces', minRole: 'admin' },
+    { to: '/app/scripts', icon: 'code', label: 'Scripts', minRole: 'admin', bleed: true, panes: true },
     { to: '/app/integrations', icon: 'layers', label: 'Integrations', minRole: 'admin' },
   ],
   groups: [

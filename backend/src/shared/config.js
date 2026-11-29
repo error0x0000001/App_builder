@@ -15,6 +15,7 @@ const schema = z.object({
   INTEGRATIONS_ALLOW_PRIVATE_HOSTS: bool, // let integrations (SMTP, S3 endpoint, style URL) point at private-network addresses: on-premise installs and tests only
   DEPLOYMENTS_ENABLED: bool, // the Deployments system app (servers, projects, services). Off = never constructed, routed or shown.
   DEPLOYMENTS_ALLOW_LOCAL: bool, // let Deployments run on the API's own machine (needs Docker there). Off = SSH servers only.
+  SCRIPTS_INLINE: bool, // run after-event scripts inside the API process instead of queueing them (tests, single-process setups). Default off: the worker runs them.
   ACCESS_ADDONS_ENABLED: bool, // permission-set add-ons on top of role + profile (assign on the user page). Off = the feature is never constructed, routed or shown.
   SETUP_REQUESTS_PER_MINUTE: z.coerce.number().int().default(6000), // per-tenant ceiling on Setup API calls (noisy-neighbour guard)
   SEARCH_REQUESTS_PER_10S: z.coerce.number().int().default(200), // per person; typing is bursty, this only stops abuse

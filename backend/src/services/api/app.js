@@ -19,6 +19,7 @@ import { searchRoutes } from './routes/search.routes.js';
 import { setupRoutes } from './routes/setup.routes.js';
 import { integrationsRoutes } from './routes/integrations.routes.js';
 import { objectsRoutes } from './routes/objects.routes.js';
+import { scriptsRoutes } from './routes/scripts.routes.js';
 import { recordsRoutes } from './routes/records.routes.js';
 import { appsRoutes } from './routes/apps.routes.js';
 import { designRoutes } from './routes/design.routes.js';
@@ -67,6 +68,7 @@ export function createApp(container, { recycler } = {}) {
   app.use('/api/v1/integrations', integrationsRoutes(container));
   app.use('/api/v1/objects', objectsRoutes(container));
   app.use('/api/v1/records', recordsRoutes(container));
+  app.use('/api/v1/scripts', scriptsRoutes(container));
   app.use('/api/v1/apps', appsRoutes(container));
   app.use('/api/v1/design', designRoutes(container));
   app.use('/s', siteRoutes(container));

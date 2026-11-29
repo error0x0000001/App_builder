@@ -73,7 +73,7 @@ export class AppRepository {
       (select coalesce(max(sort_order), 0) + ${GAP} from page_tabs where route_id = ${v.routeId})) returning *`);
     return camel(r);
   }
-  async updateTab(tenantId, id, v) { const r = await this.#one(sql`update page_tabs set title = coalesce(${v.title ?? null}, title), icon = coalesce(${v.icon ?? null}, icon), hidden = coalesce(${v.hidden ?? null}, hidden), behavior = coalesce(${v.behavior ?? null}, behavior) where tenant_id = ${tenantId} and id = ${id} returning *`);
+  async updateTab(tenantId, id, v) { const r = await this.#one(sql`update page_tabs set title = coalesce(${v.title ?? null}, title), icon = coalesce(${v.icon ?? null}, icon), hidden = coalesce(${v.hidden ?? null}, hidden), behavior = coalesce(${v.behavior ?? null}, behavior), script_id = case when ${v.scriptId !== undefined} then ${v.scriptId ?? null}::uuid else script_id end where tenant_id = ${tenantId} and id = ${id} returning *`);
     if (r && v.assign) { await this.db.execute(sql`delete from block_action_values where action_id = ${id}`); for (const [k, val] of Object.entries(v.assign)) await this.db.execute(sql`insert into block_action_values (action_id, field_key, value) values (${id}, ${k}, ${val})`); } return r && camel(r); }
   async deleteTab(tenantId, id) { return (await this.#rows(sql`delete from page_tabs where tenant_id = ${tenantId} and id = ${id} returning id`)).length === 1; }
   async setTabOrder(tenantId, ids) { for (const [i, id] of ids.entries()) await this.db.execute(sql`update page_tabs set sort_order = ${(i + 1) * GAP} where tenant_id = ${tenantId} and id = ${id}`); }
@@ -87,7 +87,7 @@ export class AppRepository {
       this.#rows(sql`select id, row_id, width_pct, sort_order from ui_columns where tab_id = ${tabId} order by sort_order, id`),
       this.#rows(sql`select id, column_id, kind, title, show_title, object_id, height_px, data_scope, collapsible, collapsed, related_field, sort_order from ui_blocks where tab_id = ${tabId} order by sort_order, id`),
       this.#rows(sql`select f.block_id, f.field_key, f.sort_order, f.label, f.width_px, f.span, f.fixed, f.read_only, f.required, f.hidden, f.description, f.default_value from block_fields f join ui_blocks b on b.id = f.block_id where b.tab_id = ${tabId} order by f.sort_order, f.field_key`),
-      this.#rows(sql`select a.id, a.block_id, a.scope, a.kind, a.label, a.icon, a.style, a.open_mode, a.popup_title, a.popup_route_id, a.hidden, a.sort_order, a.behavior, coalesce((select jsonb_object_agg(v.field_key, v.value) from block_action_values v where v.action_id = a.id), '{}'::jsonb) as assign from block_actions a join ui_blocks b on b.id = a.block_id where b.tab_id = ${tabId} order by a.sort_order, a.id`),
+      this.#rows(sql`select a.id, a.block_id, a.scope, a.kind, a.label, a.icon, a.style, a.open_mode, a.popup_title, a.popup_route_id, a.hidden, a.sort_order, a.behavior, a.script_id, coalesce((select jsonb_object_agg(v.field_key, v.value) from block_action_values v where v.action_id = a.id), '{}'::jsonb) as assign from block_actions a join ui_blocks b on b.id = a.block_id where b.tab_id = ${tabId} order by a.sort_order, a.id`),
     ]);
     const byKind = {};
     for (const b of blocks) (byKind[b.kind] ??= []).push(b.id);
@@ -150,7 +150,7 @@ export class AppRepository {
   }
   async updateAction(tenantId, id, v) {
     const r = await this.#one(sql`update block_actions set label = coalesce(${v.label ?? null}, label), icon = coalesce(${v.icon ?? null}, icon), style = coalesce(${v.style ?? null}, style), open_mode = coalesce(${v.openMode ?? null}, open_mode),
-      popup_title = coalesce(${v.popupTitle ?? null}, popup_title), popup_route_id = case when ${v.popupRouteId !== undefined} then ${v.popupRouteId ?? null}::uuid else popup_route_id end, hidden = coalesce(${v.hidden ?? null}, hidden), behavior = coalesce(${v.behavior ?? null}, behavior) where tenant_id = ${tenantId} and id = ${id} returning *`);
+      popup_title = coalesce(${v.popupTitle ?? null}, popup_title), popup_route_id = case when ${v.popupRouteId !== undefined} then ${v.popupRouteId ?? null}::uuid else popup_route_id end, hidden = coalesce(${v.hidden ?? null}, hidden), behavior = coalesce(${v.behavior ?? null}, behavior), script_id = case when ${v.scriptId !== undefined} then ${v.scriptId ?? null}::uuid else script_id end where tenant_id = ${tenantId} and id = ${id} returning *`);
     if (r && v.assign) { await this.db.execute(sql`delete from block_action_values where action_id = ${id}`); for (const [k, val] of Object.entries(v.assign)) await this.db.execute(sql`insert into block_action_values (action_id, field_key, value) values (${id}, ${k}, ${val})`); }
     return r && camel(r);
   }

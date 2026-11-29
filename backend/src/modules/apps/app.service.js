@@ -408,7 +408,7 @@ export class AppService {
     const kind = BLOCK_KINDS[block.kind]; const a = ACTION_KINDS.find((x) => x.id === body.kind);
     if (!a) throw new ValidationError({ kind: 'Unknown button' });
     if (!kind.actions[body.scope]?.includes(body.kind)) throw new ValidationError({ kind: `A ${kind.label.toLowerCase()} can’t have a ${a.label.toLowerCase()} button ${body.scope === 'row' ? 'on each row' : 'in its toolbar'}` });
-    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle, behavior: body.behavior });
+    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle, behavior: body.behavior, scriptId: body.scriptId });
     await this.#changed(tenantId, userId, 'action-add', `Added a ${a.label.toLowerCase()} button`);
     return created;
   }
@@ -453,6 +453,12 @@ export class AppService {
     if (!this.records) throw new ValidationError({ action: 'Records are not available' });
     const action = await this.r.action(tenantId, actionId); if (!action) throw new NotFoundError('Button not found');
     const raw = await this.r.block(tenantId, action.blockId);
+    if (action.behavior === 'script') { // NocoBase's custom-action trigger, as a script: for one record, several, or none
+      if (!this.scripts || !action.scriptId) throw new ValidationError({ action: 'This button has no script' });
+      const out = await this.scripts.runNow({ tenantId, id: action.scriptId, who, recordIds: [...new Set(body.recordIds ?? (body.recordId ? [body.recordId] : []))], trigger: 'button' });
+      if (!out.ok) throw new ValidationError({ script: out.error.message });
+      return { done: 1, result: out.value ?? null };
+    }
     const objectId = await this.#actionObject(tenantId, raw);
     if (!objectId) throw new ValidationError({ action: 'This button has no object to act on' });
     if (!(await this.records.hasTable(objectId))) throw new ValidationError({ action: 'There are no records yet' });
@@ -601,6 +607,8 @@ export class AppService {
       const target = await this.r.route(tenantId, body.popupRouteId); const tab = await this.#tab(tenantId, current.tabId);
       if (!target || target.appId !== tab.appId || !['page', 'popup'].includes(target.type)) throw new ValidationError({ popupRouteId: 'Choose a page of this app' });
     }
+    if (body.scriptId) await this.scripts?.get(tenantId, body.scriptId).catch(() => { throw new ValidationError({ scriptId: 'Unknown script' }); });
+    if (body.behavior === 'script' && !(body.scriptId ?? current.scriptId)) throw new ValidationError({ scriptId: 'Choose the script this button runs' });
     if (body.assign) {
       const blockRow = await this.r.block(tenantId, current.blockId); const objectId = await this.#actionObject(tenantId, blockRow);
       const keys = new Set(objectId ? (await this.objectDefs.get(tenantId, objectId)).fields.filter((f) => f.active).map((f) => f.key) : []);

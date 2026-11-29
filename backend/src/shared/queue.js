@@ -9,6 +9,8 @@ export const QUEUES = Object.freeze({
   NOTIFY_CHANNELS: 'notify-channels',
   DEPLOY: 'deployments-run',
   DEPLOY_TICK: 'deployments-tick',
+  SCRIPT_RUN: 'scripts-run',
+  SCRIPT_CRON: 'scripts-cron',
 });
 
 const QUEUE_OPTIONS = {
@@ -16,6 +18,8 @@ const QUEUE_OPTIONS = {
   [QUEUES.NOTIFY_CHANNELS]: { retryLimit: 4, retryDelay: 15, retryBackoff: true, deleteAfterSeconds: 3600 },
   [QUEUES.DEPLOY]: { retryLimit: 0, deleteAfterSeconds: 86_400, expireInSeconds: 3 * 3600 },
   [QUEUES.DEPLOY_TICK]: { retryLimit: 0 },
+  [QUEUES.SCRIPT_RUN]: { retryLimit: 1, retryDelay: 10, deleteAfterSeconds: 3600 },
+  [QUEUES.SCRIPT_CRON]: { retryLimit: 0, deleteAfterSeconds: 3600 },
   [QUEUES.CLEANUP]: { retryLimit: 1 },
   [QUEUES.PURGE_CHAT]: { retryLimit: 1 },
   [QUEUES.EXPIRE_PASSWORDS]: { retryLimit: 3, retryDelay: 30, retryBackoff: true, deleteAfterSeconds: 86_400 },

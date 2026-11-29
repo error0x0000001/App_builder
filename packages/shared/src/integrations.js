@@ -27,6 +27,7 @@ export const NOTIFICATION_EVENTS = Object.freeze([
   { value: 'cases', label: 'New cases', hint: 'A support case is created' },
   { value: 'workflow', label: 'Workflow alerts', hint: 'A workflow rule with an email alert fires' },
   { value: 'tasks', label: 'New tasks', hint: 'A task is created (can be noisy)' },
+  { value: 'scripts', label: 'Script notices', hint: 'A script sent a notice' },
   { value: 'deploys', label: 'Deployments', hint: 'A deployment or backup finishes or fails (Deployments app)' },
 ]);
 const EVENTS_FIELD = { key: 'events', label: 'Send these', type: 'multiselect', options: NOTIFICATION_EVENTS, default: ['approvals', 'big_deals', 'cases', 'workflow', 'deploys'], hint: 'Pick what should reach this channel.' };

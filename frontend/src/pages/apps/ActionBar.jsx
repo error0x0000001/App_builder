@@ -22,11 +22,11 @@ export function ActionBar({ actions, size = 'sm', className, recordId = null, bl
   const handlers = useContext(ActionHandlers); const [confirm, setConfirm] = useState(null);
   const { appKey } = useParams(); const navigate = useNavigate(); const qc = useQueryClient();
   const { activeTenant } = useAuth(); const admin = ['owner', 'admin'].includes(activeTenant?.role);
-  const [open, setOpen] = useState(null); const [busy, setBusy] = useState(null); const [error, setError] = useState(null);
+  const [note, setNote] = useState(null); const [open, setOpen] = useState(null); const [busy, setBusy] = useState(null); const [error, setError] = useState(null);
   const visible = actions.filter((a) => !a.hidden);
   if (!visible.length) return null;
   const done = () => qc.invalidateQueries({ queryKey: ['block-data'] });
-  const serve = async (a, body) => { setBusy(a.id); setError(null); try { await appsApi.runAction(a.id, body); await done(); } catch (e) { setError(e.message); } finally { setBusy(null); setConfirm(null); } };
+  const serve = async (a, body) => { setBusy(a.id); setError(null); try { const r = await appsApi.runAction(a.id, body); await done(); const m = r?.result?.message ?? r?.result?.value?.message; if (m) setNote(String(m)); } catch (e) { setError(e.message); } finally { setBusy(null); setConfirm(null); } };
   const download = async (a) => { setBusy(a.id); setError(null); try { const blob = await appsApi.exportBlock(blockId, {}); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'export.csv'; link.click(); URL.revokeObjectURL(url); } catch (e) { setError(e.message); } finally { setBusy(null); } };
   const click = async (a) => {
     setError(null);
@@ -35,7 +35,7 @@ export function ActionBar({ actions, size = 'sm', className, recordId = null, bl
     if (a.kind === 'print') return window.print();
     if (a.kind === 'export' && blockId) return download(a);
     if (a.kind === 'delete') { if (!UUID.test(recordId ?? '')) { setError('Open or select a record first'); return; } setConfirm(a); return; }
-    if (a.kind === 'duplicate' || a.behavior === 'update_record' || a.behavior === 'next_stage') return serve(a, UUID.test(recordId ?? '') ? { recordId } : {});
+    if (a.kind === 'duplicate' || a.behavior === 'update_record' || a.behavior === 'next_stage' || a.behavior === 'script') return serve(a, UUID.test(recordId ?? '') ? { recordId } : {});
     if (a.openMode === 'none') return;
     let routeId = a.popupRouteId;
     if (!routeId && admin) {
@@ -57,6 +57,7 @@ export function ActionBar({ actions, size = 'sm', className, recordId = null, bl
           </Button>
         ))}
       </div>
+      {note && <p role="status" className="text-xs text-success" onClick={() => setNote(null)}>{note}</p>}
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       {confirm && (
         <Dialog open onClose={() => setConfirm(null)} label="Delete this record?" className="max-w-md">
