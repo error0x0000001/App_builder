@@ -84,14 +84,21 @@ function MoreEntry({ hidden }) {
 export function TopBar() {
   const { variant } = useSidebar();
   const entries = useEntries();
+  const { pathname } = useLocation();
+  // The launcher (/app) is where you pick an app, so no section is "current" yet: just the mark and the account.
+  const launcher = pathname === '/app' || pathname === '/app/';
   return (
     <header className={cn('shrink-0', variant === 'flat' ? 'border-b border-sidebar-line bg-sidebar px-2' : variant === 'floating' ? 'p-2' : 'p-2 pb-0')}>
       <div className={cn('flex h-12 items-center gap-2 px-2 text-sidebar-ink', variant !== 'flat' && 'rounded-xl', variant === 'floating' && 'border border-sidebar-line bg-sidebar')}>
         <TenantSwitcherLogo />
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-sidebar-line" />
-        <nav aria-label="Main" className="flex min-w-0 flex-1">
-          <OverflowList items={entries} getKey={(e) => e.key} gap={2} reserve={84} renderItem={(e) => (e.type === 'group' ? <GroupEntry entry={e} /> : <LinkEntry item={e.item} />)} renderOverflow={(hidden) => <MoreEntry hidden={hidden} />} />
-        </nav>
+        {launcher ? <div className="flex-1" /> : (
+          <>
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-sidebar-line" />
+            <nav aria-label="Main" className="flex min-w-0 flex-1">
+              <OverflowList items={entries} getKey={(e) => e.key} gap={2} reserve={84} renderItem={(e) => (e.type === 'group' ? <GroupEntry entry={e} /> : <LinkEntry item={e.item} />)} renderOverflow={(hidden) => <MoreEntry hidden={hidden} />} />
+            </nav>
+          </>
+        )}
         <NavUserCompact />
       </div>
     </header>
