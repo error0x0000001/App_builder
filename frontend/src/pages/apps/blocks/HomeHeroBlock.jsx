@@ -2,17 +2,14 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Icon } from '../../../components/ui/Icon.jsx';
-import { useSearch } from '../../../layouts/SearchContext.jsx';
 import { AppSheet } from '../studio/AppSheet.jsx';
 import { useAppMeta } from '../useApps.js';
 import { BlockFrame } from './BlockFrame.jsx';
-import { Capsule, Dome, FI, useHomeData } from './home/homeParts.jsx';
-
-const HUES = ['blue', 'purple', 'pink', 'orange', 'teal', 'indigo', 'brand'];
+import { Capsule, Dome, homeVar, useHomeData } from './home/homeParts.jsx';
 
 /** Welcome heading, your numbers, and a picture (dome with a number, or a fan of app tiles). */
 export default function HomeHeroBlock({ block, onSettings }) {
-  const s = block.settings; const d = useHomeData(); const search = useSearch(); const meta = useAppMeta(); const [creating, setCreating] = useState(false);
+  const s = block.settings; const d = useHomeData(); const meta = useAppMeta(); const [creating, setCreating] = useState(false);
   const title = s.title.replaceAll('{firstName}', d.user.firstName).replaceAll('{name}', `${d.user.firstName} ${d.user.lastName}`.trim());
   const first = d.apps[0];
   const tiles = (d.apps.length ? d.apps : d.tools).slice(0, 6);
@@ -22,20 +19,19 @@ export default function HomeHeroBlock({ block, onSettings }) {
         <div className={`grid items-center gap-8 ${s.art === 'none' ? '' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]'}`}>
           <div className="min-w-0">
             {s.eyebrow === 'organisation' && <p className="flex items-center gap-2 text-sm text-muted"><span className="grid size-9 place-items-center rounded-full bg-surface text-ink shadow-sm"><Icon name="home" className="size-4" /></span>Dashboard<span>/</span><span className="text-ink">{d.tenant.name}</span></p>}
-            <h1 className="mt-6 text-5xl font-normal leading-tight tracking-tight text-ink sm:text-6xl" style={{ fontWeight: 'var(--home-title-weight, 400)' }}>{title}</h1>
+            <h1 className="mt-6 text-3xl font-normal leading-tight tracking-tight text-ink sm:text-5xl lg:text-6xl" style={{ fontWeight: 'var(--home-title-weight, 400)' }}>{title}</h1>
             {s.subtitle && <p className="mt-3 max-w-lg text-sm text-muted">{s.subtitle}</p>}
-            {(s.showSearch || (s.showNewApp && d.admin)) && (
+            {s.showNewApp && d.admin && meta.data && (
               <div className="mt-6 flex flex-wrap gap-2">
-                {s.showSearch && <Button type="button" variant="neutral" onClick={search.show}><Icon name="search" className="size-4" />Search everything <kbd className="ml-1 rounded border border-line px-1.5 text-xs text-muted">⌘K</kbd></Button>}
-                {s.showNewApp && d.admin && meta.data && <Button type="button" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New app</Button>}
+                <Button type="button" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New app</Button>
               </div>
             )}
             {s.showStats && (
               <div className="mt-8 flex flex-wrap gap-4">
-                <Capsule label="Apps" value={d.appsLoading ? '…' : d.apps.length} color="pink" />
-                <Capsule label="Workspaces" value={d.workspaces.length} color="orange" />
-                <Capsule label="Tools" value={d.tools.length} color="blue" />
-                <Capsule label="Role" value={d.role} color="teal" />
+                <Capsule label="Apps" value={d.appsLoading ? '…' : d.apps.length} i={0} />
+                <Capsule label="Workspaces" value={d.workspaces.length} i={1} />
+                <Capsule label="Tools" value={d.tools.length} i={2} />
+                <Capsule label="Role" value={d.role} i={3} />
               </div>
             )}
           </div>
@@ -55,8 +51,8 @@ export default function HomeHeroBlock({ block, onSettings }) {
           {s.art === 'tiles' && (
             <div aria-hidden="true" className="pointer-events-none hidden items-end justify-end lg:flex">
               {tiles.map((a, i) => {
-                const mid = (tiles.length - 1) / 2; const c = FI[a.color] ? a.color : HUES[i % HUES.length];
-                return <span key={a.to} style={{ '--c': `var(--${c === 'brand' ? 'accent' : `fi-${c}`})`, transform: `translateY(${Math.abs(i - mid) * 10}px) rotate(${(i - mid) * 9}deg)`, marginLeft: i ? '-14px' : 0 }} className="grid size-24 place-items-center rounded-3xl border border-line bg-[color-mix(in_srgb,var(--c)_16%,var(--surface))] text-(--c) shadow-lg"><Icon name={a.icon || 'grid'} className="size-10" /></span>;
+                const mid = (tiles.length - 1) / 2;
+                return <span key={a.to} style={{ '--c': homeVar(i), transform: `translateY(${Math.abs(i - mid) * 10}px) rotate(${(i - mid) * 9}deg)`, marginLeft: i ? '-14px' : 0 }} className="grid size-24 place-items-center rounded-3xl border border-line bg-[color-mix(in_srgb,var(--c)_16%,var(--surface))] text-(--c) shadow-lg"><Icon name={a.icon || 'grid'} className="size-10" /></span>;
               })}
             </div>
           )}

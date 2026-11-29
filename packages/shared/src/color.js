@@ -83,10 +83,31 @@ export function paletteTokens(palette, mode) {
   };
 }
 
+/** The navigation colours that are fixed in CSS (`[data-nav-color]` in index.css), so the home page can derive its colours from them too. `default` (light) has none. */
+export const NAV_PRESET_HEX = Object.freeze({ navy: '#00072d', slate: '#1e293b', accent: '#18181b' });
+
+/** The colour the home page's primary colours follow: a palette's accent, else the navigation colour; null (the built-in brand colours) for the light navigation. */
+export const homeColorSource = ({ palette, navHex, navColor } = {}) => {
+  if (palette && palette !== 'default') return PALETTES.find((p) => p.id === palette)?.accent ?? null;
+  if (navHex && HEX_RE.test(navHex)) return navHex;
+  return NAV_PRESET_HEX[navColor] ?? null;
+};
+
+/**
+ * Four related colours for the home page's tiles, capsules and dome, spread around the source hue (so dark-blue navigation gives blues and indigos,
+ * aubergine gives purples and pinks). Page backgrounds are NOT touched — only these `--home-c1…c4`. Light and dark each get their own lightness.
+ */
+export function homeColorTokens(sourceHex) {
+  const { h, s } = hexToHsv(sourceHex);
+  const sat = clamp(s, 0.4, 0.85);
+  const family = (v, satScale) => Object.fromEntries([0, 28, -28, 56].map((shift, i) => [`--home-c${i + 1}`, hsvToHex({ h: (h + shift + 360) % 360, s: clamp(sat * satScale, 0.3, 0.9), v })]));
+  return { light: family(0.78, 1), dark: family(0.95, 0.72) };
+}
+
 const rule = (selector, tokens) => `${selector}{${Object.entries(tokens).map(([k, v]) => `${k}:${v}`).join(';')}}`;
 
 /** The CSS for whichever custom colours are set. Selectors outrank the organisation-theme blocks; the app injects this in one <style>. */
-export function customColorCss({ palette: paletteId, accentHex, navHex } = {}) {
+export function customColorCss({ palette: paletteId, accentHex, navHex, navColor } = {}) {
   const out = [];
   const palette = PALETTES.find((p) => p.id === paletteId && p.light);
   if (palette) {
@@ -101,6 +122,8 @@ export function customColorCss({ palette: paletteId, accentHex, navHex } = {}) {
     out.push(rule('html:root[data-accent="custom"]', accentTokens(accent).light), rule('html:root[data-theme="dark"][data-accent="custom"]', accentTokens(own ?? palette.accentDark ?? accent).dark));
   }
   if (navHex && HEX_RE.test(navHex)) out.push(rule('html:root[data-nav-color="custom"]', navTokens(navHex)));
+  const homeSource = homeColorSource({ palette: paletteId, navHex, navColor });
+  if (homeSource) { const t = homeColorTokens(homeSource); out.push(rule('html:root[data-home-colors]', t.light), rule('html:root[data-theme="dark"][data-home-colors]', t.dark)); }
   return out.join('\n');
 }
 

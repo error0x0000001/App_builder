@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { boundedCondition } from '../objects/engine/conditions.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KIND_IDS } from './blockKinds.js';
+import { HOME_LAYOUT_IDS } from './homeLayouts.js';
 
 const COLOURS = ['gray', 'brand', 'blue', 'green', 'amber', 'red', 'purple', 'pink', 'teal', 'indigo'];
 const uuid = z.string().uuid();
@@ -42,4 +43,4 @@ export const actionOrderSchema = z.object({ scope: z.enum(['block', 'row']), ids
 
 export const dataQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).optional(), pageSize: z.coerce.number().int().min(1).max(200).optional(), q: z.string().trim().max(80).optional(), sort: z.string().max(41).optional(), dir: z.enum(['asc', 'desc']).optional(), recordId: z.string().trim().max(80).optional(), cursor: z.string().max(80).optional(), filter: z.string().max(8000).optional(), groupBy: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,40}(:(day|week|month|quarter|year))?$/).optional() }).strict();
 export const pageQuerySchema = z.object({ tab: uuid.optional() }).strict();
-
+export const homeLayoutSchema = z.object({ layout: z.enum(HOME_LAYOUT_IDS) }).strict();

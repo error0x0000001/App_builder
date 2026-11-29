@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PALETTES, UI_PRESETS, accentTokens, contrastRatio, customColorCss, hexToHsv, hsvToHex, navTokens, paletteTokens, readableOn, resolveUiSettings, uiSettingsPatchSchema } from '@app/shared';
+import { NAV_PRESET_HEX, PALETTES, homeColorSource, homeColorTokens, UI_PRESETS, accentTokens, contrastRatio, customColorCss, hexToHsv, hsvToHex, navTokens, paletteTokens, readableOn, resolveUiSettings, uiSettingsPatchSchema } from '@app/shared';
 
 describe('custom colours', () => {
   it('round-trips hex ↔ HSV and keeps greys and primaries exact', () => {
@@ -66,5 +66,26 @@ describe('custom colours', () => {
     }
     assert.equal(customColorCss({ palette: 'default' }), '', 'the built-in palette adds nothing');
     assert.equal(uiSettingsPatchSchema.safeParse({ palette: 'nonexistent' }).success, false);
+  });
+});
+
+describe('home colours follow the navigation colour (not the page background)', () => {
+  const hue = (hex) => hexToHsv(hex).h;
+  it('spreads four related colours around the navigation hue, lighter in dark mode', () => {
+    const navy = homeColorTokens('#00072d');
+    assert.ok(Math.abs(hue(navy.light['--home-c1']) - hue('#00072d')) < 6, 'the first colour has the navigation hue');
+    assert.equal(new Set(Object.values(navy.light)).size, 4, 'four different colours');
+    assert.ok(hexToHsv(navy.dark['--home-c1']).v > hexToHsv(navy.light['--home-c1']).v, 'lifted for the dark page');
+    assert.ok(Math.abs(hue(homeColorTokens('#3f0e40').light['--home-c1']) - hue('#3f0e40')) < 6, 'aubergine gives purples');
+  });
+  it('follows navigation, or a palette’s accent; the light navigation keeps the brand colours; the page background is never touched', () => {
+    assert.equal(homeColorSource({ navColor: 'navy' }), NAV_PRESET_HEX.navy);
+    assert.equal(homeColorSource({ navHex: '#0b3d2e', navColor: 'default' }), '#0b3d2e');
+    assert.equal(homeColorSource({ navColor: 'default' }), null);
+    assert.equal(homeColorSource({ palette: 'eco' }), PALETTES.find((p) => p.id === 'eco').accent);
+    const css = customColorCss({ navColor: 'navy', palette: 'default' });
+    assert.match(css, /data-home-colors/);
+    assert.doesNotMatch(css, /--bg|--inset|--surface/, 'no surface tokens');
+    assert.doesNotMatch(customColorCss({ navColor: 'default', palette: 'default' }), /data-home-colors/);
   });
 });
