@@ -19,11 +19,11 @@ import { useApp } from '../pages/apps/useApps.js';
 const RECENT_MAX = 6;
 
 /** 44px tile on the rail holding a 22px icon: a link (active = tinted tile) or a button. */
-const RAIL_ICON = 'grid size-11 place-items-center rounded-xl text-sidebar-ink outline-none transition-colors hover:bg-line/70 focus-visible:ring-2 focus-visible:ring-ring';
+const RAIL_ICON = 'grid size-11 place-items-center rounded-xl text-sidebar-ink outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring';
 function RailLink({ to, end, icon, label, active, badge = 0 }) {
   return (
     <Tooltip label={label}>
-      <NavLink to={to} end={end} aria-label={badge ? `${label} (${badge} unread)` : label} className={({ isActive }) => cn('relative', RAIL_ICON, (active ?? isActive) && 'bg-line')}>
+      <NavLink to={to} end={end} aria-label={badge ? `${label} (${badge} unread)` : label} className={({ isActive }) => cn('relative', RAIL_ICON, (active ?? isActive) && 'bg-sidebar-accent')}>
         <Icon name={icon} className="size-5.5" />
         {badge > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink">{badge > 99 ? '99+' : badge}</span>}
       </NavLink>
