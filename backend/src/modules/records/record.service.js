@@ -88,36 +88,38 @@ export class RecordService {
   #item(stored, r) { return { id: r.id, createdAt: new Date(r._created).toISOString(), updatedAt: new Date(r._updated).toISOString(), values: this.#values(stored, r) }; }
   #values(stored, row) { return Object.fromEntries(stored.map((f) => [f.key, fromDb(f, row[colOf(f.id)])])); }
 
-  /**
-   * Rows of one object, searched, sorted, filtered and paged in SQL.
-   * `related`: `{ fieldKey, recordId }` — only the rows whose lookup field points at that record.
-   */
   async list(ctx, objectId, opts = {}) {
     // Reads are shared: a thousand people opening the same list within a few seconds cost one query (single flight), and any write to the object
     // drops them at once. `own`-scoped people each get their own entry.
     const key = JSON.stringify([ctx.workspaceId, ctx.role, ctx.profileId, ctx.userId, opts]);
-    const out = await this.cache.rememberValue(NS(objectId), `list:${key}`, { ttlMs: 5_000, staleMs: 0 }, () => this.#list(ctx, objectId, opts));
-    return out;
+    return this.cache.rememberValue(NS(objectId), `list:${key}`, { ttlMs: 5_000, staleMs: 0 }, () => this.#list(ctx, objectId, opts));
   }
 
   /**
-   * Rows of one object, searched, sorted, filtered and paged in SQL — built so cost doesn't grow with the table:
-   *  · the default order (newest first) pages by KEYSET (`cursor` = the last row's created_at + id), never OFFSET;
-   *  · counts stop at 100 000 (`total: null` beyond it, so "100 000+"), and are skipped once a cursor is given;
-   *  · another sort uses OFFSET and is refused past 10 000 rows deep (narrow it instead) — the same trade-off search engines make;
-   *  · `related` / equality filters ride the btree on that column, search rides a trigram index.
+   * Rows of one object, searched, sorted, filtered and paged in SQL — and nothing on the hot path grows with the table:
+   *  · NO OFFSET anywhere. Every order pages by KEYSET: `cursor` carries the last row's sort value and id, and the next page is
+   *    `(col, id) < (value, id)` on the (col, id) btree, so page 1 and page 100 000 cost the same;
+   *  · NO COUNT unless asked (`count: 'capped'`, first page only, stops at 100 000). A list knows "is there a next page" from fetching one extra row;
+   *  · search is trigram on the record-name / email / phone fields only (below 3 characters: a prefix on the name);
+   *  · `related` / equality filters ride the btree on that column.
    * `related`: `{ fieldKey, recordId }` — only the rows whose lookup field points at that record.
    */
-  async #list(ctx, objectId, { q = '', sort, dir = 'desc', page = 1, pageSize = 20, cursor = null, related = null, ids = null, where: eq = null } = {}) {
-    const { object, stored, table } = await this.schema(ctx.tenantId, objectId);
-    const empty = { items: [], total: 0, hasNext: false, nextCursor: null, page, pageSize, stored };
+  async #list(ctx, objectId, { q = '', sort, dir = 'desc', pageSize = 20, cursor = null, count = 'none', related = null, ids = null, where: eq = null } = {}) {
+    const { object, fields, stored, table } = await this.schema(ctx.tenantId, objectId);
+    const empty = { items: [], total: count === 'capped' ? 0 : undefined, hasNext: false, nextCursor: null, pageSize, stored };
     if (!(await this.hasTable(objectId))) return empty;
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'read');
     const where = this.#where(ctx, object, perms, table);
     if (q) {
-      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-      const cols = stored.filter((f) => SEARCHED.has(f.type)); // only fields that carry a trigram index are searched (Odoo's `_rec_names_search`: a declared set, never every column)
-      if (cols.length) where.push(sql`(${sql.join(cols.map((f) => (columnOf(f) === 'text' ? sql`${ident(colOf(f.id))} ilike ${like} escape '\\'` : sql`lower(${ident(colOf(f.id))}::text) like ${like.toLowerCase()} escape '\\'`)), sql` or `)})`);
+      // Odoo's `_rec_names_search`: a declared set of fields, never every column. Here: the record-name field, emails and phones.
+      const named = object.recordName?.kind === 'field' ? fields.find((f) => f.key === object.recordName.fieldKey) : null;
+      const nameField = [named, ...stored.filter((f) => f.type === 'text')].find((f) => f && SEARCHED.has(f.type) && isStored(f));
+      const searchFields = [...new Set([nameField, ...stored.filter((f) => ['email', 'phone'].includes(f.type))].filter(Boolean))];
+      const esc = q.replace(/[\\%_]/g, '\\$&');
+      if (searchFields.length) {
+        if (q.length < 3) where.push(sql`${ident(colOf(nameField.id))} ilike ${`${esc}%`} escape '\\'`); // a trigram needs three characters; a prefix stops at the first 21 matches
+        else where.push(sql`(${sql.join(searchFields.map((f) => sql`${ident(colOf(f.id))} ilike ${`%${esc}%`} escape '\\'`), sql` or `)})`);
+      }
     }
     if (related) {
       const f = stored.find((x) => x.key === related.fieldKey && columnOf(x) === 'uuid');
@@ -130,36 +132,39 @@ export class RecordService {
       try { const v = toDb(f, eq.equals); where.push(v === null ? sql`${ident(colOf(f.id))} is null` : sql`${ident(colOf(f.id))} = ${this.#bind(f, v)}`); } catch (e) { throw new ValidationError({ [f.key]: e.message }); }
     }
     if (ids) where.push(sql`id = any(${sql.raw(`array[${ids.filter(isUuid).map((i) => `'${i}'`).join(',') || 'null'}]::uuid[]`)})`);
-    const sortField = stored.find((f) => f.key === sort);
+    const sortField = stored.find((f) => f.key === sort && !['text[]', 'jsonb'].includes(columnOf(f)));
+    if (sort && !sortField) throw new ValidationError({ sort: 'This field can’t be sorted' });
     const d = dir === 'asc' ? 'asc' : 'desc';
     const filtered = [...where];
-    let limitSql; let order;
+    let order; let sortValue = sql`null::text`;
     if (sortField) {
-      if ((Math.max(1, page) - 1) * pageSize > 10_000) throw new ValidationError({ page: 'That is too deep to page to — search or filter to narrow the list' });
-      // `t.` matters: a bare name in ORDER BY means the OUTPUT column, which is the ::text copy — a text sort that cannot use the index
-      order = sql`t.${ident(colOf(sortField.id))} ${sql.raw(d)}, id ${sql.raw(d)}`; limitSql = sql`limit ${pageSize + 1} offset ${(Math.max(1, page) - 1) * pageSize}`;
+      // `t.` matters: a bare name in ORDER BY means the OUTPUT column, which is the ::text copy — a text sort that cannot use the index.
+      // Postgres puts NULLs first on DESC and last on ASC, which is what the keyset below assumes.
+      const c = sql`t.${ident(colOf(sortField.id))}`; const type = sql.raw(columnOf(sortField));
+      order = sql`${c} ${sql.raw(d)}, id ${sql.raw(d)}`; sortValue = sql`${c}::text`;
+      if (cursor) {
+        const at = String(cursor).lastIndexOf('|'); const id = String(cursor).slice(at + 1); const kind = String(cursor)[0]; const v = String(cursor).slice(1, at);
+        if (!isUuid(id) || !['v', 'n'].includes(kind)) throw new ValidationError({ cursor: 'Bad cursor' });
+        if (d === 'desc') where.push(kind === 'n' ? sql`((${c} is null and id < ${id}::uuid) or ${c} is not null)` : sql`((${c}, id) < (${v}::${type}, ${id}::uuid))`);
+        else where.push(kind === 'n' ? sql`(${c} is null and id > ${id}::uuid)` : sql`(((${c}, id) > (${v}::${type}, ${id}::uuid)) or ${c} is null)`);
+      }
     } else {
       order = sql`created_at ${sql.raw(d)}, id ${sql.raw(d)}`;
       if (cursor) {
         const [ts, id] = String(cursor).split('|'); if (!isUuid(id) || Number.isNaN(Date.parse(ts))) throw new ValidationError({ cursor: 'Bad cursor' });
         where.push(d === 'desc' ? sql`(created_at, id) < (${ts}::timestamptz, ${id}::uuid)` : sql`(created_at, id) > (${ts}::timestamptz, ${id}::uuid)`);
-        limitSql = sql`limit ${pageSize + 1}`;
-      } else limitSql = sql`limit ${pageSize + 1} offset ${(Math.max(1, page) - 1) * pageSize}`;
+      }
     }
     const w = sql.join(where, sql` and `);
-    const [rows] = await Promise.all([
-      this.db.execute(sql`select ${this.#select(stored)}, created_at::text as "_cursor" from ${ident(table)} as t where ${w} order by ${order} ${limitSql}`),
-    ]);
-    const hasNext = rows.rows.length > pageSize; const page_ = rows.rows.slice(0, pageSize);
-    // Odoo's web_search_read counts only when the page came back full, and the count itself is capped (`SELECT count(*) FROM (… LIMIT n)`);
-    // a short page already knows the answer: offset + rows.
-    let n;
-    if (!hasNext && !cursor) n = (Math.max(1, page) - 1) * pageSize + page_.length;
-    else if (!cursor) { const count = await this.db.execute(sql`select count(*)::int as n from (select 1 from ${ident(table)} where ${sql.join(filtered, sql` and `)} limit ${CAP + 1}) c`); n = count.rows[0].n; }
-    return {
-      items: page_.map((r) => this.#item(stored, r)), total: n === undefined ? undefined : n > CAP ? null : n, totalAtLeast: n > CAP ? CAP : undefined,
-      hasNext, nextCursor: hasNext && !sortField ? `${page_[page_.length - 1]._cursor}|${page_[page_.length - 1].id}` : null, page, pageSize, stored,
-    };
+    const rows = await this.db.execute(sql`select ${this.#select(stored)}, created_at::text as "_cursor", ${sortValue} as "_sv" from ${ident(table)} as t where ${w} order by ${order} limit ${pageSize + 1}`);
+    const hasNext = rows.rows.length > pageSize; const page_ = rows.rows.slice(0, pageSize); const last = page_[page_.length - 1];
+    const nextCursor = !hasNext || !last ? null : sortField ? `${last._sv === null ? 'n' : 'v'}${last._sv ?? ''}|${last.id}` : `${last._cursor}|${last.id}`;
+    let total;
+    if (count === 'capped' && !cursor) { // only when asked, only on the first page: a bounded count (SELECT count(*) FROM (… LIMIT n)), as Odoo does
+      if (!hasNext) total = page_.length;
+      else { const n = (await this.db.execute(sql`select count(*)::int as n from (select 1 from ${ident(table)} where ${sql.join(filtered, sql` and `)} limit ${CAP + 1}) c`)).rows[0].n; total = n > CAP ? null : n; }
+    }
+    return { items: page_.map((r) => this.#item(stored, r)), total, totalAtLeast: total === null ? CAP : undefined, hasNext, nextCursor, pageSize, stored };
   }
 
   async get(ctx, objectId, recordId) {

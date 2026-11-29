@@ -21,7 +21,7 @@ async function deals(c) {
 describe('records: one real table per object', () => {
   it('creates, reads, edits and deletes records; the field engine validates every write', async () => {
     const c = await boss(); const o = await deals(c); const R = `/records/${o.id}`;
-    assert.equal((await c.get(R)).body.total, 0, 'no table yet reads as empty');
+    const first = await c.get(`${R}?count=capped`); assert.equal(first.body.total, 0, JSON.stringify(first.body).slice(0, 300));
     const made = await c.post(R, { values: { name: 'Acme', amount: '1200.50', stage: 'open', closed: '2026-12-01' } });
     assert.equal(made.status, 201);
     const rec = made.body.record; assert.equal(rec.values.amount, '1200.50'); assert.equal(rec.values.ref, 'D-0001', 'the auto-number is taken with the record');
@@ -39,14 +39,29 @@ describe('records: one real table per object', () => {
     const c = await boss(); const o = await deals(c); const R = `/records/${o.id}`;
     for (const [n, a] of [['Alpha', '9'], ['Bravo', '100'], ['Charlie', '25'], ['Delta', '7'], ['Echo', '1000']]) await c.post(R, { values: { name: n, amount: a, stage: 'open' } });
     const p1 = (await c.get(`${R}?pageSize=2`)).body;
-    assert.deepEqual(p1.items.map((r) => r.values.name), ['Echo', 'Delta']); assert.equal(p1.total, 5); assert.equal(p1.hasNext, true); assert.ok(p1.nextCursor);
+    assert.deepEqual(p1.items.map((r) => r.values.name), ['Echo', 'Delta']); assert.equal(p1.total, undefined, 'no count unless asked');
+    assert.equal((await c.get(`${R}?pageSize=2&count=capped`)).body.total, 5); assert.equal(p1.hasNext, true); assert.ok(p1.nextCursor);
     const p2 = (await c.get(`${R}?pageSize=2&cursor=${encodeURIComponent(p1.nextCursor)}`)).body;
     assert.deepEqual(p2.items.map((r) => r.values.name), ['Charlie', 'Bravo'], 'the cursor continues exactly where the page ended');
     const p3 = (await c.get(`${R}?pageSize=2&cursor=${encodeURIComponent(p2.nextCursor)}`)).body;
     assert.deepEqual(p3.items.map((r) => r.values.name), ['Alpha']); assert.equal(p3.hasNext, false);
     const sorted = (await c.get(`${R}?sort=amount&dir=desc`)).body.items.map((r) => r.values.amount);
     assert.deepEqual(sorted, ['1000', '100', '25', '9', '7'], 'numeric order, not text order');
-    assert.deepEqual((await c.get(`${R}?q=rav`)).body.items.map((r) => r.values.name), ['Bravo']);
+    assert.deepEqual((await c.get(`${R}?q=rav`)).body.items.map((r) => r.values.name), ['Bravo'], 'below three characters it is a prefix on the name');
+    assert.deepEqual((await c.get(`${R}?q=bra`)).body.items.map((r) => r.values.name), ['Bravo'], 'three or more: trigram contains');
+    assert.deepEqual((await c.get(`${R}?q=ech`)).body.items.map((r) => r.values.name), ['Echo']);
+    // keyset over a sort, with rows that have no amount: every row exactly once, either direction, no OFFSET
+    await c.post(R, { values: { name: 'NoAmountA' } }); await c.post(R, { values: { name: 'NoAmountB' } });
+    for (const dir of ['asc', 'desc']) {
+      const seen = []; let cursor = null;
+      for (let i = 0; i < 10; i += 1) {
+        const r = (await c.get(`${R}?sort=amount&dir=${dir}&pageSize=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).body;
+        seen.push(...r.items.map((x) => x.values.name)); if (!r.hasNext) break; cursor = r.nextCursor;
+      }
+      assert.equal(seen.length, 7, `${dir}: all seven rows`); assert.equal(new Set(seen).size, 7, `${dir}: none twice`);
+      const amounts = seen.map((n) => ({ Alpha: 9, Bravo: 100, Charlie: 25, Delta: 7, Echo: 1000 })[n]).filter((x) => x !== undefined);
+      assert.deepEqual(amounts, [...amounts].sort((a, b) => (dir === 'asc' ? a - b : b - a)), `${dir}: numeric order`);
+    }
   });
 
   it('a button runs on the server: update record, next stage, duplicate, delete — and is checked like any write', async () => {
@@ -63,11 +78,11 @@ describe('records: one real table per object', () => {
     assert.equal((await c.get(`${R}/${rec.id}`)).body.record.values.stage, 'won');
     const made2 = (await c.post(`/apps/blocks/${b.id}/actions`, { scope: 'row', kind: 'duplicate' })).body; const dup = made2.action ?? made2;
     const copied = (await c.post(`/apps/actions/${dup.id}/run`, { recordId: rec.id })).body;
-    assert.equal(copied.created.length, 1); assert.equal((await c.get(R)).body.total, 2);
+    assert.equal(copied.created.length, 1); assert.equal((await c.get(`${R}?count=capped`)).body.total, 2);
     const made3 = (await c.post(`/apps/blocks/${b.id}/actions`, { scope: 'row', kind: 'delete' })).body; const del = made3.action ?? made3;
     assert.equal((await c.post(`/apps/actions/${del.id}/run`, { recordId: rec.id })).body.done, 1);
-    assert.equal((await c.get(R)).body.total, 1);
+    assert.equal((await c.get(`${R}?count=capped`)).body.total, 1);
     // block data now comes from the real rows, not the sample
-    const data = (await c.get(`/apps/blocks/${b.id}/data`)).body; assert.equal(data.sample, false); assert.equal(data.total, 1, JSON.stringify(data).slice(0, 300));
+    const data = (await c.get(`/apps/blocks/${b.id}/data`)).body; assert.equal(data.sample, false); assert.equal(data.rows.length, 1, JSON.stringify(data).slice(0, 300));
   });
 });

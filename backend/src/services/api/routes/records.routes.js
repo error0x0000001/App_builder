@@ -11,7 +11,7 @@ const objectParam = z.object({ objectId: uuidField });
 const recordParam = objectParam.extend({ id: uuidField });
 const listQuery = z.object({
   q: z.string().trim().max(120).default(''), sort: z.string().max(41).optional(), cursor: z.string().max(80).optional(), dir: z.enum(['asc', 'desc']).default('desc'),
-  page: z.coerce.number().int().min(1).max(100000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  count: z.enum(['none', 'capped']).default('none'), pageSize: z.coerce.number().int().min(1).max(100).default(20),
   related: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,40}:[0-9a-f-]{36}$/i).optional(), // fieldKey:recordId
 }).strict();
 const bodySchema = z.object({ values: z.record(z.any()) }).strict();
@@ -30,7 +30,7 @@ export function recordsRoutes({ tokens, membershipLookup, records, workspaces, c
     const { related, ...query } = req.valid.query;
     const [fieldKey, recordId] = related ? related.split(':').reduce((a, p, i) => (i === 0 ? [p, ''] : [a[0], a[1] ? `${a[1]}:${p}` : p]), []) : [];
     const out = await records.list(ctx(req), req.params.objectId, { ...query, related: related ? { fieldKey, recordId } : null });
-    res.json({ items: out.items, total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, page: out.page, pageSize: out.pageSize, fields: out.stored.map((f) => ({ key: f.key, label: f.label, type: f.type })) });
+    res.json({ items: out.items, total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, pageSize: out.pageSize, fields: out.stored.map((f) => ({ key: f.key, label: f.label, type: f.type })) });
   });
   router.get('/:objectId/:id', validate({ params: recordParam }), async (req, res) => res.json({ record: await records.get(ctx(req), req.params.objectId, req.params.id) }));
   router.post('/:objectId', limited('records-write', 300), validate({ params: objectParam, body: bodySchema }), async (req, res) => res.status(201).json({ record: await records.create(ctx(req), req.params.objectId, req.valid.body.values) }));

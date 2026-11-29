@@ -6,9 +6,9 @@ Everything in the "Read in the source" column was read in the code (Odoo `odoo/o
 
 | Read in the source | Where | What we do |
 |---|---|---|
-| A list is `search_fetch(domain, fields, offset, limit, order)` then `web_read`. The total is `search_count(domain, limit=count_limit)` **only when the page came back full**; a short page returns `offset + len(records)` | `addons/web/models/models.py` `web_search_read`, `_format_web_search_read_results` | `RecordService.#list`: fetch `pageSize + 1`, count only when the page is full, otherwise `offset + rows` |
-| `search_count` is `len(self._search(domain, limit=limit))`, and `Query.__len__` runs `SELECT COUNT(*) FROM (<select> LIMIT n) t` — a bounded count | `odoo/orm/models.py` `search_count`; `odoo/orm/query.py` `__len__` | same bounded count (cap 100 000 → `total: null`, `totalAtLeast`) |
-| Odoo pages by OFFSET/LIMIT, default order `id` | `web_search_read` | **We differ:** the default (newest first) order pages by keyset (`cursor` = last `created_at` + `id`); a chosen sort uses OFFSET and is refused past 10 000 rows |
+| A list is `search_fetch(domain, fields, offset, limit, order)` then `web_read`. The total is `search_count(domain, limit=count_limit)` **only when the page came back full**; a short page returns `offset + len(records)` | `addons/web/models/models.py` `web_search_read`, `_format_web_search_read_results` | `RecordService.#list`: fetch `pageSize + 1`; a count is optional and, when asked, skipped if the page was short |
+| `search_count` is `len(self._search(domain, limit=limit))`, and `Query.__len__` runs `SELECT COUNT(*) FROM (<select> LIMIT n) t` — a bounded count | `odoo/orm/models.py` `search_count`; `odoo/orm/query.py` `__len__` | **No count on the hot path.** A list knows "is there a next page" from fetching one extra row. `count=capped` (first page only, opt-in; related lists use it for their title) runs the bounded count |
+| Odoo pages by OFFSET/LIMIT, default order `id` | `web_search_read` | **We differ, on purpose:** no OFFSET anywhere. Every order (newest first, or any sortable column) pages by keyset — the cursor is the last row's sort value + id and the next page is `(col, id) < (value, id)` on a `(col, id)` btree, NULLs handled; page 100 000 costs what page 1 does |
 | Index per field: `index=True/'btree'/'btree_not_null'/'trigram'`; many2one defaults to `btree_not_null`; `'trigram'` = `GIN (<unaccent(col)> gin_trgm_ops)` and `ilike` is written so the index is used | `odoo/orm/fields.py` (`index`), `odoo/orm/registry.py` (index DDL), `odoo/orm/fields_textual.py` (`condition_to_sql`) | `columns.js` `indexDdl`: btree on lookup / choice / date / number columns (filter, newest first), `(col, id)` btree on sortable columns, trigram GIN on text / email / phone; only those fields are searched (Odoo's `_rec_names_search`, a declared set) |
 | NocoBase `list`: when the **estimated** row count passes `SIMPLE_PAGINATION_LIMIT` the collection switches to simple pagination — `limit + 1`, `hasNext`, no count | `packages/core/actions/src/actions/list.ts` | same effect through the bounded count and `hasNext` |
 | NocoBase `update` is `proxyToRepository(['filterByTk','values','whitelist','blacklist','filter','updateAssociationValues','forceUpdate','targetCollection'], 'update')` | `packages/core/actions/src/actions/update.ts` | `PATCH /records/:objectId/:id` (values only) |
@@ -28,13 +28,17 @@ Everything in the "Read in the source" column was read in the code (Odoo `odoo/o
 
 | Read | p50 | p99 |
 |---|---|---|
-| first page, newest first (distinct pages) | 68 ms | 324 ms |
-| same page for everybody (cached) | 48 ms | 71 ms |
-| keyset page halfway down the table | 58 ms | 116 ms |
-| related list (one account's rows) | 80 ms | 132 ms |
-| search by name fragment (trigram) | 693 ms | 908 ms (CPU bound: ~65 ms of index scan per search × 50 clients on 4 cores) |
-| sorted by an indexed numeric column | 50 ms | 350 ms |
-| one record by id | 38 ms | 49 ms |
+| first page, newest first (distinct pages) | 47 ms | 208 ms |
+| same page for everybody (cached) | 32 ms | 51 ms |
+| first page with the opt-in capped count | 45 ms | 209 ms |
+| keyset page halfway down the table | 50 ms | 200 ms |
+| related list (one account's rows) | 60 ms | 105 ms |
+| sorted by an indexed column, page 1 | 31 ms | 80 ms |
+| sorted by an indexed column, 1 M rows deep (keyset) | 32 ms | 154 ms |
+| one record by id | 56 ms | 175 ms |
+| **search by name fragment (trigram)** | **558 ms** | **11 s — 5 % of requests hit the 8 s statement timeout** |
+
+Search is the weak spot and is not fixed: every synthetic name starts with the same word, so each pattern drags long trigram posting lists through the GIN index, and 50 clients on 4 shared cores make it worse. Real names vary more, but I have not measured real data.
 
 **Not measured, not claimed:** 100 million rows; millions of simultaneous users. One node cannot serve those; the design leaves room (reads use shared single-flight caches; `shared/db` already has a read-replica pool; tables could be hash-partitioned) but none of that is built or tested.
 

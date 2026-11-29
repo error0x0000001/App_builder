@@ -632,12 +632,15 @@ export class AppService {
     const flat = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? '') : v);
     yield `${fields.map((f) => esc(f.label)).join(',')}\r\n`;
     const related = block.relatedField && query.recordId ? { fieldKey: block.relatedField, recordId: query.recordId } : null;
-    for (let page = 1; page <= 100; page += 1) {
-      const out = await this.records.list(ctx, block.object.id, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', page, pageSize: 1000, related });
+    // keyset, 1000 rows at a time, 100 000 at most — no OFFSET, so the last batch costs what the first did
+    let cursor = null;
+    for (let batch = 0; batch < 100; batch += 1) {
+      const out = await this.records.list(ctx, block.object.id, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', pageSize: 1000, cursor, related });
       const rows = await this.records.cells(ctx, out.items, fields);
       if (!rows.length) return;
       yield rows.map((r) => fields.map((f) => esc(flat(r.cells[f.key]))).join(',')).join('\r\n') + '\r\n';
-      if (rows.length < 1000) return;
+      if (!out.hasNext) return;
+      cursor = out.nextCursor;
     }
   }
 

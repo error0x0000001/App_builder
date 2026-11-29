@@ -23,16 +23,16 @@ export async function realBlockData({ records, ctx, block, chosen, objectFields,
 
   switch (block.kind) {
     case 'table': {
-      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort ?? s.defaultSortField, dir: query.dir ?? s.defaultSortDir ?? 'desc', page: query.page ?? 1, pageSize: query.pageSize ?? s.pageSize ?? 20, cursor: query.cursor ?? null, related: await relatedTo() });
-      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: await records.cells(ctx, out.items, chosen), total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, page: out.page, pageSize: out.pageSize, sample: false };
+      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort ?? s.defaultSortField, dir: query.dir ?? s.defaultSortDir ?? 'desc', pageSize: query.pageSize ?? s.pageSize ?? 20, cursor: query.cursor ?? null, count: block.relatedField && !query.cursor ? 'capped' : 'none', related: await relatedTo() });
+      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: await records.cells(ctx, out.items, chosen), total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, pageSize: out.pageSize, sample: false };
     }
     case 'list': {
       const title = objectFields.find((f) => f.key === s.titleField) ?? chosen[0] ?? objectFields[0];
       const shown = [...new Map([title, ...chosen].filter(Boolean).map((f) => [f.key, f])).values()];
-      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', page: query.page ?? 1, pageSize: query.pageSize ?? s.pageSize ?? 12, related: await relatedTo() });
+      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', pageSize: query.pageSize ?? s.pageSize ?? 12, cursor: query.cursor ?? null, count: 'none', related: await relatedTo() });
       const rows = await records.cells(ctx, out.items, shown);
       const show = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? '') : v);
-      return { cards: rows.map((r) => ({ id: r.id, title: title ? show(r.cells[title.key]) : r.id, fields: chosen.filter((f) => f.key !== title?.key).map((f) => ({ key: f.key, label: f.label, type: f.type, value: r.cells[f.key] })) })), total: out.total, page: out.page, pageSize: out.pageSize, sample: false };
+      return { cards: rows.map((r) => ({ id: r.id, title: title ? show(r.cells[title.key]) : r.id, fields: chosen.filter((f) => f.key !== title?.key).map((f) => ({ key: f.key, label: f.label, type: f.type, value: r.cells[f.key] })) })), hasNext: out.hasNext, nextCursor: out.nextCursor, pageSize: out.pageSize, sample: false };
     }
     case 'details': {
       const id = await pageRecord(); if (!id) return { recordId: null, fields: [], empty: true, sample: false };
@@ -90,7 +90,7 @@ export async function realBlockData({ records, ctx, block, chosen, objectFields,
       const lanes = choicesOf(group); const perColumn = s.perColumn ?? 10;
       const columns = [];
       for (const lane of lanes) {
-        const out = await records.list(ctx, objectId, { page: 1, pageSize: perColumn, dir: 'desc', where: { fieldKey: group.key, equals: lane.value } });
+        const out = await records.list(ctx, objectId, { pageSize: perColumn, dir: 'desc', where: { fieldKey: group.key, equals: lane.value } });
         const rows = await records.cells(ctx, out.items, [...new Set([titleField, ...chosen].filter(Boolean))]);
         const show = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? '') : v);
         columns.push({ value: lane.value, label: lane.label ?? lane.value, color: lane.color ?? null, total: out.total, cards: rows.map((r) => ({ id: r.id, title: titleField ? String(show(r.cells[titleField.key]) ?? '') : r.id, fields: chosen.slice(0, 3).filter((f) => f.key !== titleField?.key).map((f) => ({ label: f.label, type: f.type, value: r.cells[f.key] })) })) });

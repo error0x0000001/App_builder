@@ -60,14 +60,17 @@ async function run(name, make, { requests = R, concurrency = C } = {}) {
   console.log(`${name.padEnd(46)} p50 ${pct(lat, 50).toFixed(0).padStart(5)} ms   p95 ${pct(lat, 95).toFixed(0).padStart(5)} ms   p99 ${pct(lat, 99).toFixed(0).padStart(5)} ms   ${(requests / wall).toFixed(0).padStart(5)} req/s${failed ? `   FAILED ${failed} ${JSON.stringify(codes)}` : ''}`);
 }
 const mid = psql(`select created_at::text || '|' || id from ${table} order by created_at desc offset ${Math.floor(N / 2)} limit 1`);
+const midSorted = psql(`select 'v' || ${cols.amount}::text || '|' || id from ${table} order by ${cols.amount} desc, id desc offset ${Math.floor(N / 2)} limit 1`);
 const someOwner = (i) => `00000000-0000-4000-8000-${String(i % 20000).padStart(12, '0')}`;
 const sample = psql(`select id from ${table} offset ${Math.floor(N / 3)} limit 1`);
 console.log(`${C} concurrent clients, ${R} requests each scenario\n`);
 await run('first page, newest first (distinct pages)', (i) => `/records/${object.id}?pageSize=${1 + (i % 100)}`);
 await run('first page, same page for everybody (cached)', () => `/records/${object.id}?pageSize=20`);
+await run('first page WITH a capped count (opt-in)', (i) => `/records/${object.id}?count=capped&pageSize=${1 + (i % 100)}`);
 await run('keyset page, halfway down the table', (i) => `/records/${object.id}?pageSize=${1 + (i % 100)}&cursor=${encodeURIComponent(mid)}`);
 await run('related list (rows of one account)', (i) => `/records/${object.id}?related=owner:${someOwner(i)}`);
 await run('search by name fragment (trigram index)', (i) => `/records/${object.id}?q=${encodeURIComponent(`ustomer ${(i * 2654435761 >>> 0).toString(16).slice(0, 5)}`)}`);
+await run('sorted by amount, 1M rows deep (keyset)', (i) => `/records/${object.id}?sort=amount&dir=desc&pageSize=${1 + (i % 100)}&cursor=${encodeURIComponent(midSorted)}`);
 await run('sorted by amount, page 1', (i) => `/records/${object.id}?sort=amount&dir=desc&pageSize=${1 + (i % 100)}`);
 await run('one record by id', () => `/records/${object.id}/${sample}`);
 console.log('\n(aggregates run in the apps layer: charts and stat cards, cached 30 s and served stale while refreshing)');
