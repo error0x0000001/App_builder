@@ -69,6 +69,10 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   const rowSort = useSortable({ ids: rowIds, onReorder: (ids) => run2(() => appsApi.orderRows(page.data.tabId, ids)), disabled: !studio });
   const topSort = useSortable({ ids: page.data?.frame?.top.rows.map((r) => r.id) ?? [], onReorder: (ids) => run2(() => appsApi.orderRows(page.data.frame.topTabId, ids)), disabled: !studio });
   const sideSort = useSortable({ ids: page.data?.frame?.side.rows.map((r) => r.id) ?? [], onReorder: (ids) => run2(() => appsApi.orderRows(page.data.frame.sideTabId, ids)), disabled: !studio });
+  // the right column can be hidden and shown again (remembered per page and viewer)
+  const sideKey = `quelli.sideHidden.${routeId}`;
+  const [sideHidden, setSideHiddenState] = useState(() => { try { return localStorage.getItem(sideKey) === '1'; } catch { return false; } });
+  const setSideHidden = (v) => { setSideHiddenState(v); try { localStorage.setItem(sideKey, v ? '1' : '0'); } catch { /* private mode */ } };
   if (page.isPending || meta.isPending) return <div className="grid place-items-center py-24 text-muted"><Spinner className="size-6" /></div>;
   if (page.isError) return <Alert tone="error">{page.error.message}</Alert>;
   const { route, tabs, tabId, layout, frame } = page.data; const m = meta.data;
@@ -158,6 +162,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
     </div>
   );
 
+  const sideShown = Boolean(frame?.showSide) && !sideHidden;
   return (
     <RecordContext.Provider value={{ recordId }}>
     <StudioContext.Provider value={{ studio, run, tabId, meta: m, startBlockDrag, dragBlockId, frame: frame?.object ? { object: frame.object } : null, focusRelated }}>
@@ -174,11 +179,12 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       )}
       {error && <ErrorBox error={error} />}
       {frame && renderZone(frame.topTabId, frame.top, topSort, true)}
-      <div className={frame?.showSide ? (frame.look === 'odoo' ? 'grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_24rem]' : 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]') : 'contents'}>
+      <div className={sideShown ? (frame.look === 'odoo' ? 'grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_24rem]' : 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]') : 'contents'}>
         <div className={frame ? 'min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4' : 'contents'}>
         {(visibleTabs.length > 1 || studio) && (
           <div className="flex items-center gap-2">
             <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />
+            {frame?.showSide && <Button size="icon" variant="ghost" aria-label={sideHidden ? 'Show the right panel' : 'Hide the right panel'} title={sideHidden ? 'Show the right panel' : 'Hide the right panel'} aria-pressed={!sideHidden} onClick={() => setSideHidden(!sideHidden)}><Icon name="panel-left" className={sideHidden ? 'size-4 text-muted' : 'size-4 -scale-x-100 text-accent'} /></Button>}
             {studio && (
               <>
                 <Button size="icon" variant="ghost" aria-label="Add a tab" onClick={() => setTabPrompt({ mode: 'add' })}><Icon name="plus" className="size-4" /></Button>
@@ -193,7 +199,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
         )}
           <div className="min-w-0">{renderZone(tabId, layout, rowSort)}</div>
         </div>
-        {frame?.showSide && <aside className="min-w-0">{renderZone(frame.sideTabId, frame.side, sideSort, true)}</aside>}
+        {sideShown && <aside className="min-w-0">{renderZone(frame.sideTabId, frame.side, sideSort, true)}</aside>}
       </div>
       {rowSort.indicator}
       {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
