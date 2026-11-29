@@ -1,4 +1,4 @@
-import { PALETTES, customColorCss } from '@app/shared';
+import { PALETTES, customColorCss, navTintSource } from '@app/shared';
 
 const STYLE_ID = 'custom-colors';
 
@@ -16,4 +16,5 @@ export function applyCustomColors(ui) {
   if (ui?.accentHex || PALETTES.some((p) => p.id === palette && p.accent)) root.dataset.accent = 'custom'; else delete root.dataset.accent;
   const nav = ui?.navHex ? 'custom' : ui?.navColor && ui.navColor !== 'default' ? ui.navColor : null;
   if (nav) root.dataset.navColor = nav; else delete root.dataset.navColor;
+  if (navTintSource(ui ?? {})) root.dataset.navTint = ''; else delete root.dataset.navTint;
 }

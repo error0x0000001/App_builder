@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PALETTES, UI_PRESETS, accentTokens, contrastRatio, customColorCss, hexToHsv, hsvToHex, navTokens, paletteTokens, readableOn, resolveUiSettings, uiSettingsPatchSchema } from '@app/shared';
+import { NAV_PRESET_HEX, PALETTES, navTintSource, pageTintTokens, UI_PRESETS, accentTokens, contrastRatio, customColorCss, hexToHsv, hsvToHex, navTokens, paletteTokens, readableOn, resolveUiSettings, uiSettingsPatchSchema } from '@app/shared';
 
 describe('custom colours', () => {
   it('round-trips hex ↔ HSV and keeps greys and primaries exact', () => {
@@ -68,3 +68,27 @@ describe('custom colours', () => {
     assert.equal(uiSettingsPatchSchema.safeParse({ palette: 'nonexistent' }).success, false);
   });
 });
+
+describe('page follows the navigation colour', () => {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  it('tints the page toward the navigation hue, in light and dark, without touching the cards', () => {
+    const navy = pageTintTokens('#00072d');
+    const [r, , b] = rgb(navy.light['--bg']);
+    assert.ok(b > r + 6, `navy navigation → bluish page (${navy.light['--bg']})`);
+    assert.ok(rgb(navy.dark['--bg'])[2] > rgb(navy.dark['--bg'])[0], 'and a bluish dark page');
+    assert.equal(navy.light['--inset'], navy.light['--bg'], 'the page area follows too (flat style)');
+    const aubergine = rgb(pageTintTokens('#3f0e40').light['--bg']);
+    assert.ok(aubergine[1] < aubergine[0] && aubergine[1] < aubergine[2], 'aubergine navigation → mauve page');
+    const charcoal = rgb(pageTintTokens('#18181b').light['--bg']); const plain = rgb('#f6f7f2');
+    assert.ok(Math.abs(charcoal[2] - plain[2]) < 8, 'a charcoal navigation barely tints');
+  });
+  it('only follows a navigation colour, and never a palette or the light navigation', () => {
+    assert.equal(navTintSource({ navColor: 'navy' }), NAV_PRESET_HEX.navy);
+    assert.equal(navTintSource({ navHex: '#0b3d2e', navColor: 'default' }), '#0b3d2e');
+    assert.equal(navTintSource({ navColor: 'default' }), null);
+    assert.equal(navTintSource({ palette: 'eco', navHex: '#24282a' }), null, 'a palette owns its surfaces');
+    assert.match(customColorCss({ navColor: 'navy', palette: 'default' }), /data-nav-tint/);
+    assert.doesNotMatch(customColorCss({ navColor: 'default', palette: 'default' }), /data-nav-tint/);
+  });
+});
+
