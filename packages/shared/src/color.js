@@ -83,36 +83,10 @@ export function paletteTokens(palette, mode) {
   };
 }
 
-/** The navigation colours that are fixed in CSS (`[data-nav-color]` in index.css), so the page can follow them too. `default` (light) has no tint. */
-export const NAV_PRESET_HEX = Object.freeze({ navy: '#00072d', slate: '#1e293b', accent: '#18181b' });
-
-/**
- * Page surfaces that follow the navigation colour: the page background, second surface and lines take a faint tint of the navigation's hue (light and dark),
- * (`--inset` is the page area itself in the flat style, `--bg` the surround in inset / floating) so dark-blue navigation sits on a blue-grey page and an aubergine one on a mauve-grey page. Strength scales with how coloured the navigation is
- * (a charcoal navigation tints almost nothing). Cards stay white / charcoal, so they still stand out from the page.
- */
-export function pageTintTokens(navHex) {
-  const { h, s } = hexToHsv(navHex);
-  const hue = hsvToHex({ h, s: 1, v: 0.9 });
-  const k = clamp(s * 1.4, 0.15, 1); // 1 = a strongly coloured navigation
-  const t = (base, amount) => mix(base, hue, amount * k);
-  return {
-    light: { '--bg': t('#f6f7f2', 0.055), '--inset': t('#f6f7f2', 0.055), '--surface-2': t('#f9fafb', 0.03), '--line': t('#eaecf0', 0.09), '--line-strong': t('#d0d5dd', 0.1) },
-    dark: { '--bg': t('#0f0f0f', 0.08), '--inset': t('#181818', 0.05), '--surface': t('#181818', 0.05), '--surface-2': t('#212121', 0.05), '--line': t('#2a2a2a', 0.09), '--line-strong': t('#3a3a3a', 0.09) },
-  };
-}
-
-/** The colour the page follows, or null: a palette owns its own surfaces, and a light navigation has nothing to follow. */
-export const navTintSource = ({ palette, navHex, navColor } = {}) => {
-  if (palette && palette !== 'default') return null;
-  if (navHex && HEX_RE.test(navHex)) return navHex;
-  return NAV_PRESET_HEX[navColor] ?? null;
-};
-
 const rule = (selector, tokens) => `${selector}{${Object.entries(tokens).map(([k, v]) => `${k}:${v}`).join(';')}}`;
 
 /** The CSS for whichever custom colours are set. Selectors outrank the organisation-theme blocks; the app injects this in one <style>. */
-export function customColorCss({ palette: paletteId, accentHex, navHex, navColor } = {}) {
+export function customColorCss({ palette: paletteId, accentHex, navHex } = {}) {
   const out = [];
   const palette = PALETTES.find((p) => p.id === paletteId && p.light);
   if (palette) {
@@ -127,8 +101,6 @@ export function customColorCss({ palette: paletteId, accentHex, navHex, navColor
     out.push(rule('html:root[data-accent="custom"]', accentTokens(accent).light), rule('html:root[data-theme="dark"][data-accent="custom"]', accentTokens(own ?? palette.accentDark ?? accent).dark));
   }
   if (navHex && HEX_RE.test(navHex)) out.push(rule('html:root[data-nav-color="custom"]', navTokens(navHex)));
-  const tintSource = navTintSource({ palette: paletteId, navHex, navColor });
-  if (tintSource) { const t = pageTintTokens(tintSource); out.push(rule('html:root[data-nav-tint]', t.light), rule('html:root[data-theme="dark"][data-nav-tint]', t.dark)); }
   return out.join('\n');
 }
 
