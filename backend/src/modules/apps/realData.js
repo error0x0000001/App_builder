@@ -23,8 +23,8 @@ export async function realBlockData({ records, ctx, block, chosen, objectFields,
 
   switch (block.kind) {
     case 'table': {
-      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort ?? s.defaultSortField, dir: query.dir ?? s.defaultSortDir ?? 'desc', page: query.page ?? 1, pageSize: query.pageSize ?? s.pageSize ?? 20, related: await relatedTo() });
-      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: await records.cells(ctx, out.items, chosen), total: out.total, page: out.page, pageSize: out.pageSize, sample: false };
+      const out = await records.list(ctx, objectId, { q: query.q ?? '', sort: query.sort ?? s.defaultSortField, dir: query.dir ?? s.defaultSortDir ?? 'desc', page: query.page ?? 1, pageSize: query.pageSize ?? s.pageSize ?? 20, cursor: query.cursor ?? null, related: await relatedTo() });
+      return { columns: chosen.map((f) => ({ key: f.key, label: f.label, type: f.type, width: f.widthPx ?? null, fixed: Boolean(f.fixed) })), rows: await records.cells(ctx, out.items, chosen), total: out.total, totalAtLeast: out.totalAtLeast, hasNext: out.hasNext, nextCursor: out.nextCursor, page: out.page, pageSize: out.pageSize, sample: false };
     }
     case 'list': {
       const title = objectFields.find((f) => f.key === s.titleField) ?? chosen[0] ?? objectFields[0];

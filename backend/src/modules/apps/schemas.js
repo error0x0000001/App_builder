@@ -34,5 +34,5 @@ export const runActionSchema = z.object({ recordId: uuid.optional(), recordIds: 
 export const recordPageSchema = z.object({ objectId: uuid, title: z.string().trim().min(1).max(80), icon: icon.default('file-search'), parentId: uuid.nullable().optional(), look: z.enum(['salesforce', 'odoo']).default('salesforce') }).strict();
 export const actionOrderSchema = z.object({ scope: z.enum(['block', 'row']), ids: z.array(uuid).min(1).max(50) }).strict();
 
-export const dataQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).optional(), pageSize: z.coerce.number().int().min(1).max(200).optional(), q: z.string().trim().max(80).optional(), sort: z.string().max(41).optional(), dir: z.enum(['asc', 'desc']).optional(), recordId: z.string().trim().max(80).optional() }).strict();
+export const dataQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).optional(), pageSize: z.coerce.number().int().min(1).max(200).optional(), q: z.string().trim().max(80).optional(), sort: z.string().max(41).optional(), dir: z.enum(['asc', 'desc']).optional(), recordId: z.string().trim().max(80).optional(), cursor: z.string().max(80).optional() }).strict();
 export const pageQuerySchema = z.object({ tab: uuid.optional() }).strict();

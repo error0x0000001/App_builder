@@ -106,7 +106,7 @@ export function createContainer({ boss }) {
   const notifier = new ChannelNotifier({ boss, integrations, logger });
   const addons = createAccessAddons({ enabled: config.ACCESS_ADDONS_ENABLED, db, repos, changed: (tenantId) => access.changed(tenantId) }); // null when ACCESS_ADDONS_ENABLED=false: the feature never runs
   const access = new AccessService({ repos, cache, addons });
-  const records = new RecordService({ db, repos, objectDefs, sequences, access });
+  const records = new RecordService({ db, repos, objectDefs, sequences, access, cache });
   appService.records = records; // blocks read real rows once an object has a record table
   const setupRecords = new RecordsService({ cache, adapters: { ...createSetupAdapters({ db, tenants, invitations, sessions, repos, access, addonsEnabled: Boolean(addons) }), ...createAccessLists({ repos, cache, access, security: securityPolicy, addons }) } });
   const drive = new DriveService({

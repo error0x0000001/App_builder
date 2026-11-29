@@ -142,7 +142,7 @@ export class AppRepository {
     for (const [i, f] of items.entries()) await this.db.execute(sql`insert into block_fields (block_id, field_key, sort_order, label, width_px, span, fixed, read_only, required, hidden, description, default_value) values (${blockId}, ${f.fieldKey}, ${(i + 1) * 10}, ${f.label ?? null}, ${f.widthPx ?? null}, ${f.span ?? null}, ${Boolean(f.fixed)}, ${Boolean(f.readOnly)}, ${Boolean(f.required)}, ${Boolean(f.hidden)}, ${f.description ?? null}, ${f.defaultValue ?? null})`);
   }
 
-  async action(tenantId, id) { const r = await this.#one(sql`select a.*, b.tab_id from block_actions a join ui_blocks b on b.id = a.block_id where a.tenant_id = ${tenantId} and a.id = ${id}`); return r && camel(r); }
+  async action(tenantId, id) { const r = await this.#one(sql`select a.*, coalesce((select jsonb_object_agg(v.field_key, v.value) from block_action_values v where v.action_id = a.id), '{}'::jsonb) as assign, b.tab_id from block_actions a join ui_blocks b on b.id = a.block_id where a.tenant_id = ${tenantId} and a.id = ${id}`); return r && camel(r); }
   async createAction(v) {
     const r = await this.#one(sql`insert into block_actions (id, tenant_id, block_id, scope, kind, label, icon, style, open_mode, popup_title, behavior, sort_order) values (${uuidv7()}, ${v.tenantId}, ${v.blockId}, ${v.scope}, ${v.kind}, ${v.label}, ${v.icon ?? ''}, ${v.style}, ${v.openMode}, ${v.popupTitle ?? ''}, ${v.behavior ?? 'default'},
       (select coalesce(max(sort_order), 0) + ${GAP} from block_actions where block_id = ${v.blockId} and scope = ${v.scope})) returning *`);

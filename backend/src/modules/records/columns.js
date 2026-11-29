@@ -78,3 +78,26 @@ export function cellOf(field, value, names = new Map()) {
     default: return value;
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------- indexes
+// Postgres cuts identifiers at 63 bytes, so index names are short and built from the random tail of the ids (uuidv7 heads are timestamps).
+const INDEXED = new Set(['lookup', 'master_detail', 'user', 'picklist', 'status_path', 'date', 'date_time', 'checkbox', 'number', 'decimal', 'currency', 'percent']); // filtered / grouped on (Odoo: index=True, btree_not_null on many2one)
+const SORTED = new Set(['number', 'decimal', 'currency', 'percent', 'date', 'date_time', 'rating', 'slider']); // sorted by, either direction
+export const SEARCHED = new Set(['text', 'email', 'phone']); // searched with ilike through a trigram index (Odoo's trigram + `_rec_names_search`)
+const tail = (id, n = 12) => String(id).replace(/-/g, '').slice(-n);
+export const indexName = (objectId, fieldId, kind) => `i_${tail(objectId, 10)}_${tail(fieldId, 10)}_${kind}`;
+
+/** The index DDL of an object's table: newest-first paging, per-column btrees, sort btrees and trigram search. Idempotent (`if not exists`). */
+export function indexDdl(objectId, stored) {
+  const table = tableOf(objectId); const out = [
+    { name: `i_${tail(objectId, 10)}_ws`, ddl: `create index if not exists "i_${tail(objectId, 10)}_ws" on "${table}" (workspace_id, created_at desc, id desc)` },
+    { name: `i_${tail(objectId, 10)}_new`, ddl: `create index if not exists "i_${tail(objectId, 10)}_new" on "${table}" (created_at desc, id desc)` },
+  ];
+  for (const f of stored) {
+    const c = colOf(f.id);
+    if (INDEXED.has(f.type)) out.push({ name: indexName(objectId, f.id, 'f'), ddl: `create index if not exists "${indexName(objectId, f.id, 'f')}" on "${table}" ("${c}", created_at desc, id desc)` });
+    if (SORTED.has(f.type)) out.push({ name: indexName(objectId, f.id, 's'), ddl: `create index if not exists "${indexName(objectId, f.id, 's')}" on "${table}" ("${c}", id)` });
+    if (SEARCHED.has(f.type)) out.push({ name: indexName(objectId, f.id, 't'), ddl: `create index if not exists "${indexName(objectId, f.id, 't')}" on "${table}" using gin ("${c}" gin_trgm_ops)` });
+  }
+  return out;
+}

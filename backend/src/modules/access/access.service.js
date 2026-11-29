@@ -23,18 +23,18 @@ export class AccessService {
 
   #grants(tenantId) {
     return this.cache.rememberValue(accessNamespace(tenantId), 'grants', { ttlMs: 30_000 }, async () => {
-      const byGrantee = new Map();
+      // plain objects, not Maps: the cache stores JSON, and a Map read back from Redis is `{}` (the L1 copy hid this until a restart)
+      const byGrantee = {};
       for (const r of await this.repos.access.allGrants(tenantId)) {
         const id = r.profile_id ?? r.permission_set_id;
-        if (!byGrantee.has(id)) byGrantee.set(id, new Map());
-        byGrantee.get(id).set(r.object_key, flagsOf(r));
+        (byGrantee[id] ??= {})[r.object_key] = flagsOf(r);
       }
       return byGrantee;
     });
   }
 
   #sharing(tenantId) {
-    return this.cache.rememberValue(accessNamespace(tenantId), 'sharing', { ttlMs: 30_000 }, async () => new Map((await this.repos.access.sharingOverrides(tenantId)).map((r) => [r.object_key, SHARING[r.internal_access] ?? 'write'])));
+    return this.cache.rememberValue(accessNamespace(tenantId), 'sharing', { ttlMs: 30_000 }, async () => Object.fromEntries((await this.repos.access.sharingOverrides(tenantId)).map((r) => [r.object_key, SHARING[r.internal_access] ?? 'write'])));
   }
 
   /** Call after any change to grants, assignments, profiles or sharing so the next check sees it. */
@@ -47,10 +47,10 @@ export class AccessService {
     const admin = role === 'owner' || role === 'admin';
     const [grants, sharing] = await Promise.all([this.#grants(ctx.tenantId), this.#sharing(ctx.tenantId)]);
     const sets = this.addons && ctx.userId ? (this.addons.peek(ctx.tenantId, ctx.userId) ?? await this.addons.setIdsFor(ctx.tenantId, ctx.userId)) : NONE;
-    const covering = [profileId, ...sets].filter(Boolean).map((id) => grants.get(id)?.get(objectKey) ?? grants.get(id)?.get(ALL)).filter(Boolean);
+    const covering = [profileId, ...sets].filter(Boolean).map((id) => grants[id]?.[objectKey] ?? grants[id]?.[ALL]).filter(Boolean);
     const base = BASELINE[role] ?? BASELINE.viewer;
     const perms = Object.fromEntries(ACTIONS.map((a) => [a, covering.length ? covering.some((g) => g[a]) : Boolean(base[a])]));
-    const owd = sharing.get(objectKey) ?? 'write';
+    const owd = sharing[objectKey] ?? 'write';
     return { ...perms, scope: admin || owd === 'write' ? 'all' : owd === 'read' ? 'read-all' : 'own', ownerKey };
   }
 
