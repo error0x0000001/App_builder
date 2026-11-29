@@ -17,7 +17,7 @@ export default function PathBlock({ block, onSettings }) {
       <BlockFrame block={block} onSettings={onSettings} hideHeader card>
         {!d ? <div className="grid place-items-center py-2"><Spinner /></div> : (
           <div className="flex flex-wrap items-center gap-3 py-0.5">
-            <ActionBar actions={block.actions.block} />
+            <ActionBar blockId={block.id} recordId={d?.recordId} actions={block.actions.block} />
             <ol className="ml-auto flex min-w-0 flex-wrap items-center gap-1" aria-label={d.fieldLabel ?? 'Stages'}>
               {d.stages.map((st, i) => (
                 <li key={st.value} aria-current={i === d.current ? 'step' : undefined} className="flex items-center gap-1">
@@ -48,7 +48,7 @@ export default function PathBlock({ block, onSettings }) {
               );
             })}
           </ol>
-          <ActionBar actions={block.actions.block} />
+          <ActionBar blockId={block.id} recordId={d?.recordId} actions={block.actions.block} />
         </div>
       )}
     </BlockFrame>

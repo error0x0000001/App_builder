@@ -39,7 +39,7 @@ export default function HeaderBlock({ block, onSettings }) {
             <p className="text-xs font-medium text-muted">{d.objectLabel}{d.status && <> · <span className="text-ink">{d.status.label}</span></>}</p>
             <h2 className="truncate text-xl font-semibold tracking-tight text-ink">{d.title}</h2>
           </div>
-          <ActionBar actions={block.actions.block} recordId={d.recordId} />
+          <ActionBar blockId={block.id} actions={block.actions.block} recordId={d.recordId} />
         </div>
         {d.facts.length > 0 && (
           <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -62,7 +62,7 @@ export default function HeaderBlock({ block, onSettings }) {
               <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-2xl font-semibold tracking-tight text-ink">{d.title}</h2>{d.status && <Badge {...(TONE[d.status.color] ?? { tone: 'neutral' })}>{d.status.label}</Badge>}</div>
               <p className="truncate text-sm text-muted">{[d.objectLabel, d.subtitle, d.recordId].filter(Boolean).join(' · ')}</p>
             </div>
-            <div className={d.showCover ? 'pt-11' : ''}><ActionBar actions={block.actions.block} recordId={d.recordId} /></div>
+            <div className={d.showCover ? 'pt-11' : ''}><ActionBar blockId={block.id} actions={block.actions.block} recordId={d.recordId} /></div>
           </div>
           {d.facts.length > 0 && (
             <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

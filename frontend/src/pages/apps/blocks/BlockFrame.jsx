@@ -58,11 +58,11 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
           {!block.collapsible && block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3>}
           {!block.collapsible && !(block.showTitle && block.title) && <span className="flex-1" />}
           {toolbar}
-          {!footerActions && !actionsInBody && <ActionBar actions={block.actions.block} />}
+          {!footerActions && !actionsInBody && <ActionBar blockId={block.id} actions={block.actions.block} />}
         </header>
       ) : null}
-      {!folded && <div className="min-h-0 flex-1 px-1 py-3">{actionsInBody && block.actions.block.length > 0 && <div className="mb-3"><ActionBar actions={block.actions.block} /></div>}{children}</div>}
-      {!folded && footerActions && block.actions.block.length > 0 && <footer className="px-1 py-3"><ActionBar actions={block.actions.block} /></footer>}
+      {!folded && <div className="min-h-0 flex-1 px-1 py-3">{actionsInBody && block.actions.block.length > 0 && <div className="mb-3"><ActionBar blockId={block.id} actions={block.actions.block} /></div>}{children}</div>}
+      {!folded && footerActions && block.actions.block.length > 0 && <footer className="px-1 py-3"><ActionBar blockId={block.id} actions={block.actions.block} /></footer>}
     </section>
   );
 }

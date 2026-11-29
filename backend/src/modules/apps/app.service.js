@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
+import { realBlockData } from './realData.js';
 import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
 
 const NS = (tenantId) => `ui:${tenantId}`;
@@ -406,7 +407,7 @@ export class AppService {
     const kind = BLOCK_KINDS[block.kind]; const a = ACTION_KINDS.find((x) => x.id === body.kind);
     if (!a) throw new ValidationError({ kind: 'Unknown button' });
     if (!kind.actions[body.scope]?.includes(body.kind)) throw new ValidationError({ kind: `A ${kind.label.toLowerCase()} can’t have a ${a.label.toLowerCase()} button ${body.scope === 'row' ? 'on each row' : 'in its toolbar'}` });
-    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle });
+    const created = await this.r.createAction({ tenantId, blockId, scope: body.scope, kind: a.id, label: body.label ?? a.label, icon: body.icon ?? a.icon, style: body.style ?? a.style, openMode: body.openMode ?? a.openMode, popupTitle: body.popupTitle, behavior: body.behavior });
     await this.#changed(tenantId, userId, 'action-add', `Added a ${a.label.toLowerCase()} button`);
     return created;
   }
@@ -435,6 +436,60 @@ export class AppService {
     await this.#changed(tenantId, userId, 'popup-create', `Created the popup of the ${action.label} button`);
     return { routeId: route.id };
   }
+  /** The object a button acts on: its block's object, or the page's object for a buttons block on a details page. */
+  async #actionObject(tenantId, block) {
+    if (block.objectId) return block.objectId;
+    const tab = await this.#tab(tenantId, block.tabId);
+    return (await this.r.route(tenantId, tab.routeId))?.recordObjectId ?? null;
+  }
+
+  /**
+   * Runs a button on the server — NocoBase's resource actions over our record tables: delete, duplicate, "update record" (fixed values),
+   * and "next stage". Opening a form is the popup's job; a form's own Submit saves through the records API. Permissions are the records',
+   * so a person who may not delete can't delete from a button either.
+   */
+  async runAction({ tenantId, actionId, who, body }) {
+    if (!this.records) throw new ValidationError({ action: 'Records are not available' });
+    const action = await this.r.action(tenantId, actionId); if (!action) throw new NotFoundError('Button not found');
+    const raw = await this.r.block(tenantId, action.blockId);
+    const objectId = await this.#actionObject(tenantId, raw);
+    if (!objectId) throw new ValidationError({ action: 'This button has no object to act on' });
+    if (!(await this.records.hasTable(objectId))) throw new ValidationError({ action: 'There are no records yet' });
+    const ctx = { tenantId, ...who };
+    const ids = [...new Set(body.recordIds ?? (body.recordId ? [body.recordId] : []))];
+    if (!ids.length && action.kind !== 'delete') { const latest = await this.records.latestId(ctx, objectId); if (latest) ids.push(latest); } // a page opened without a record (Studio preview) acts on the newest one, like its blocks show
+    if (!ids.length) throw new ValidationError({ recordId: 'Choose a record' });
+    if (action.kind === 'delete') { for (const id of ids) await this.records.remove(ctx, objectId, id); return { done: ids.length }; }
+    if (action.kind === 'duplicate') {
+      const { fields } = await this.objectDefs.get(tenantId, objectId); const created = [];
+      for (const id of ids) {
+        const rec = await this.records.get(ctx, objectId, id);
+        const values = Object.fromEntries(fields.filter((f) => f.active && !['auto_number', 'formula', 'rollup'].includes(f.type) && rec.values[f.key] !== null && rec.values[f.key] !== undefined).map((f) => [f.key, rec.values[f.key]]));
+        created.push((await this.records.create(ctx, objectId, values)).id);
+      }
+      return { done: created.length, created };
+    }
+    if (action.behavior === 'update_record') {
+      if (!Object.keys(action.assign ?? {}).length) throw new ValidationError({ action: 'Choose the values this button sets' });
+      for (const id of ids) await this.records.update(ctx, objectId, id, action.assign);
+      return { done: ids.length };
+    }
+    if (action.behavior === 'next_stage') {
+      const layout = await this.#cached(tenantId, `layout:${raw.tabId}`, () => this.#layout(tenantId, raw.tabId));
+      const block = layout.body.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === raw.id);
+      const { fields } = await this.objectDefs.get(tenantId, objectId);
+      const field = fields.find((f) => f.key === block?.settings?.stageField && f.active); if (!field) throw new ValidationError({ action: 'Choose the stage field of this path first' });
+      const stages = (field.type === 'status_path' ? field.settings?.stages : field.settings?.values) ?? [];
+      for (const id of ids) {
+        const rec = await this.records.get(ctx, objectId, id); const at = stages.findIndex((x) => x.value === rec.values[field.key]);
+        if (at >= stages.length - 1) throw new ValidationError({ action: 'This record is already at the last stage' });
+        await this.records.update(ctx, objectId, id, { [field.key]: stages[at + 1].value });
+      }
+      return { done: ids.length };
+    }
+    throw new ValidationError({ action: 'This button does nothing on the server' });
+  }
+
   /** A block may only be limited to "records related to this record" on a details page, through a lookup of its object that points at the page's object. */
   async #assertRelated(tenantId, tab, kind, objectData, fieldKey) {
     if (!kind.scoped) throw new ValidationError({ relatedField: `A ${kind.label.toLowerCase()} can’t be limited to related records` });
@@ -497,7 +552,7 @@ export class AppService {
       const tab = await mk('Related', 'tab');
       for (const rel of relations.slice(0, 4)) await this.#relatedList(tenantId, userId, tab, rel);
     };
-    const button = (blockId, label, icon, style = 'default') => this.addAction({ tenantId, userId, blockId, body: { scope: 'block', kind: 'custom', label, icon, style, openMode: 'none' } });
+    const button = (blockId, label, icon, style = 'default', behavior = 'default') => this.addAction({ tenantId, userId, blockId, body: { scope: 'block', kind: 'custom', label, icon, style, openMode: 'none', behavior } });
     if (!odoo) {
       // Salesforce-style: a compact highlights panel, the stage path and quick stats above; the tabs on the left; activity (with its quick buttons) and related records on the right
       await add(top, { kind: 'record_header', objectId, title: 'Highlights', showTitle: false, settings: { look: 'highlights' } }); // keeps its Edit and Print buttons
@@ -506,7 +561,7 @@ export class AppService {
         const group = first.fields.find((f) => f.active && ['picklist', 'status_path'].includes(f.type));
         await quiet(await add(top, { kind: 'stats', objectId: first.object.id, relatedField: first.via, title: `${first.object.pluralLabel} for this ${target.object.label.toLowerCase()}`, showTitle: false, settings: { style: 'compact', cardLimit: 6, showTrend: false, ...(group ? { groupField: group.key } : {}) } }));
       }
-      await button(pathBlock.id, 'Mark status as complete', 'check', 'primary');
+      await button(pathBlock.id, 'Mark status as complete', 'check', 'primary', 'next_stage');
       await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'sections' } }));
       await related();
       const feed = await quiet(await add(side, { kind: 'timeline', objectId, title: 'Activity', collapsible: true }));
@@ -516,7 +571,7 @@ export class AppService {
       // Odoo-style: the status bar with its action buttons is the control panel; the sheet holds smart buttons, the title, key figures and the fields, then a notebook of tabs;
       // the chatter (send message, log note, activity) sits to the side on wide screens and below on narrow ones
       const bar = await quiet(await add(top, { kind: 'path', objectId, title: 'Status', showTitle: false, settings: { look: 'statusbar' } }));
-      await button(bar.id, 'Mark complete', 'check', 'primary'); await button(bar.id, 'Mark lost', 'x');
+      await button(bar.id, 'Mark complete', 'check', 'primary', 'next_stage'); await button(bar.id, 'Mark lost', 'x');
       if (relations.length) await quiet(await add(main, { kind: 'smart_buttons', objectId, title: 'Related records', showTitle: false }));
       await quiet(await add(main, { kind: 'record_header', objectId, title: 'Title', showTitle: false, settings: { look: 'sheet' } }));
       await quiet(await add(main, { kind: 'details', objectId, title: 'Details', showTitle: false, settings: { columns: 2, style: 'plain', layout: 'horizontal' } }));
@@ -545,6 +600,12 @@ export class AppService {
       const target = await this.r.route(tenantId, body.popupRouteId); const tab = await this.#tab(tenantId, current.tabId);
       if (!target || target.appId !== tab.appId || !['page', 'popup'].includes(target.type)) throw new ValidationError({ popupRouteId: 'Choose a page of this app' });
     }
+    if (body.assign) {
+      const blockRow = await this.r.block(tenantId, current.blockId); const objectId = await this.#actionObject(tenantId, blockRow);
+      const keys = new Set(objectId ? (await this.objectDefs.get(tenantId, objectId)).fields.filter((f) => f.active).map((f) => f.key) : []);
+      const bad = Object.keys(body.assign).filter((k) => !keys.has(k));
+      if (bad.length) throw new ValidationError({ assign: `Unknown field: ${bad.join(', ')}` });
+    }
     const updated = await this.r.updateAction(tenantId, actionId, body);
     await this.#changed(tenantId, userId, 'action-update', 'Changed a button');
     return updated;
@@ -559,8 +620,29 @@ export class AppService {
 
   // ---------------------------------------------------------------------------------------------------------- data
 
+  /** CSV of what a table / list block shows (same search and sort), streamed in batches of 1000 and capped at 100 000 rows. */
+  async *exportBlock({ tenantId, blockId, query, who }) {
+    const raw = await this.r.block(tenantId, blockId); if (!raw) throw new NotFoundError('Block not found');
+    const layout = await this.#cached(tenantId, `layout:${raw.tabId}`, () => this.#layout(tenantId, raw.tabId));
+    const block = layout.body.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === blockId);
+    if (!block?.object || !this.records || !(await this.records.hasTable(block.object.id))) throw new ValidationError({ block: 'There are no records to export' });
+    const objectFields = (await this.objectDefs.get(tenantId, block.object.id)).fields.filter((f) => f.active);
+    const fields = block.fields.filter((bf) => !bf.hidden).map((bf) => objectFields.find((f) => f.key === bf.fieldKey)).filter(Boolean);
+    const ctx = { tenantId, ...who }; const esc = (v) => { const t = v === null || v === undefined ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const flat = (v) => (v && typeof v === 'object' ? (v.label ?? v.name ?? '') : v);
+    yield `${fields.map((f) => esc(f.label)).join(',')}\r\n`;
+    const related = block.relatedField && query.recordId ? { fieldKey: block.relatedField, recordId: query.recordId } : null;
+    for (let page = 1; page <= 100; page += 1) {
+      const out = await this.records.list(ctx, block.object.id, { q: query.q ?? '', sort: query.sort, dir: query.dir ?? 'desc', page, pageSize: 1000, related });
+      const rows = await this.records.cells(ctx, out.items, fields);
+      if (!rows.length) return;
+      yield rows.map((r) => fields.map((f) => esc(flat(r.cells[f.key]))).join(',')).join('\r\n') + '\r\n';
+      if (rows.length < 1000) return;
+    }
+  }
+
   /** What a block shows. Sorted, searched and paged here. Until records exist the content is clearly marked sample data. */
-  async blockData({ tenantId, blockId, query }) {
+  async blockData({ tenantId, blockId, query, who = null }) {
     const raw = await this.r.block(tenantId, blockId);
     if (!raw) throw new NotFoundError('Block not found');
     const layout = await this.#cached(tenantId, `layout:${raw.tabId}`, () => this.#layout(tenantId, raw.tabId));
@@ -568,6 +650,11 @@ export class AppService {
     const objectFields = block.object ? (await this.objectDefs.get(tenantId, block.object.id)).fields.filter((f) => f.active) : [];
     const chosen = block.fields.filter((bf) => !bf.hidden).map((bf) => ({ ...objectFields.find((f) => f.key === bf.fieldKey), widthPx: bf.widthPx, fixed: bf.fixed, label: bf.label ?? objectFields.find((f) => f.key === bf.fieldKey)?.label })).filter((f) => f.key);
     const b = { id: block.id, objectId: block.object?.id ?? block.id, settings: block.settings, salt: block.relatedField && query.recordId ? saltOf(query.recordId) : null };
+    if (who && this.records && block.object) { // the object has a record table: show its rows (sample data otherwise)
+      const relations = block.kind === 'smart_buttons' ? (await this.#relationsOf(tenantId, block.object)).map((r) => ({ objectId: r.object.id, label: r.object.pluralLabel, via: r.via })) : [];
+      const real = await realBlockData({ records: this.records, ctx: { tenantId, ...who }, block, chosen, objectFields, query, label: block.object.label, relations });
+      if (real) return real;
+    }
     switch (block.kind) {
       case 'table': return sampleTable({ block: b, fields: chosen, query });
       case 'list': return sampleCards({ block: b, fields: chosen, objectFields, query });

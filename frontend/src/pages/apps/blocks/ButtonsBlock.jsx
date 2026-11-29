@@ -8,7 +8,7 @@ export default function ButtonsBlock({ block, onSettings }) {
   const { recordId } = useContext(RecordContext);
   return (
     <BlockFrame block={block} onSettings={onSettings} bare hideHeader>
-      {block.actions.block.length ? <ActionBar actions={block.actions.block} recordId={recordId} size="md" /> : <p className="text-sm text-muted">No buttons yet — add some from the block’s menu in Studio.</p>}
+      {block.actions.block.length ? <ActionBar blockId={block.id} actions={block.actions.block} recordId={recordId} size="md" /> : <p className="text-sm text-muted">No buttons yet — add some from the block’s menu in Studio.</p>}
     </BlockFrame>
   );
 }

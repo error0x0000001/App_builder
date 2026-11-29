@@ -11,9 +11,10 @@ const useDebounced = (value, ms) => { const [v, setV] = useState(value); useEffe
  * All the fields of an object as a form. It keeps what was typed, asks the server to resolve every field for those values
  * (POST /objects/:id/evaluate) and renders the answer. It contains no rules of its own.
  */
-export function ObjectForm({ objectId, mode = 'create', as, onResult, fieldKeys, columns = 1, footer = true, overrides, labels }) {
+export function ObjectForm({ objectId, mode = 'create', as, onResult, onValues, initialValues, fieldKeys, columns = 1, footer = true, overrides, labels }) {
   const object = useQuery({ queryKey: ['object', objectId], queryFn: () => objectsApi.get(objectId) });
-  const [values, setValues] = useState({});
+  const [values, setValues] = useState(initialValues ?? {});
+  useEffect(() => { onValues?.(values); }, [values]); // eslint-disable-line react-hooks/exhaustive-deps
   const [original, setOriginal] = useState({});
   const [touched, setTouched] = useState(new Set());
   const [checked, setChecked] = useState(false);

@@ -1,4 +1,4 @@
-import { del, get, patch, post, qs, request, upload } from './http.js';
+import { del, get, patch, post, qs, request, tokenStore, upload } from './http.js';
 
 export { download } from './http.js';
 
@@ -256,6 +256,15 @@ export const objectsApi = {
   evaluate: (id, body) => post(`/objects/${id}/evaluate`, body),
 };
 
+/** Records of any object (real tables). The server validates with the field engine and scopes by tenant, workspace and access. */
+export const recordsApi = {
+  list: (objectId, params) => get(`/records/${objectId}${qs(params)}`),
+  get: (objectId, id) => get(`/records/${objectId}/${id}`),
+  create: (objectId, values) => post(`/records/${objectId}`, { values }),
+  update: (objectId, id, values) => request(`/records/${objectId}/${id}`, { method: 'PATCH', body: { values } }),
+  remove: (objectId, id) => del(`/records/${objectId}/${id}`),
+};
+
 /** Apps, menus, pages and blocks. Pages are cached by the server and revalidated with an ETag (the browser answers repeat visits from a 304). */
 export const appsApi = {
   meta: () => get('/apps/meta'),
@@ -276,6 +285,8 @@ export const appsApi = {
   createTab: (routeId, body) => post(`/apps/pages/${routeId}/tabs`, body),
   updateTab: (id, body) => patch(`/apps/tabs/${id}`, body),
   deleteTab: (id) => del(`/apps/tabs/${id}`),
+  runAction: (id, body) => post(`/apps/actions/${id}/run`, body),
+  exportBlock: async (id, params) => { const r = await fetch(`/api/v1/apps/blocks/${id}/export${qs(params)}`, { credentials: 'include', headers: { Authorization: `Bearer ${tokenStore.current()}` } }); if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? 'Could not export'); return r.blob(); },
   addBlock: (tabId, body) => post(`/apps/tabs/${tabId}/blocks`, body),
   addRelatedLists: (tabId, body) => post(`/apps/tabs/${tabId}/related-lists`, body),
   updateBlock: (id, body) => patch(`/apps/blocks/${id}`, body),
