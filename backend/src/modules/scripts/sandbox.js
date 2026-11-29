@@ -15,24 +15,33 @@ import { newQuickJSAsyncWASMModule, shouldInterruptAfterDeadline } from 'quickjs
  * SCRIPTS_CONCURRENCY slots (default 4), SCRIPTS_QUEUE waiting runs (default 200), 10 s maximum wait.
  */
 const SLOTS = Math.max(1, Number(process.env.SCRIPTS_CONCURRENCY) || 4);
+const PER_TENANT = Math.max(1, Number(process.env.SCRIPTS_PER_TENANT) || Math.max(1, Math.floor(SLOTS / 2))); // one organisation never takes every slot
 const MAX_QUEUE = Math.max(0, Number(process.env.SCRIPTS_QUEUE) || 200);
 const MAX_WAIT_MS = 10_000;
-const slots = Array.from({ length: SLOTS }, () => ({ mod: null, busy: false }));
+const slots = Array.from({ length: SLOTS }, () => ({ mod: null, busy: false, tenant: null }));
 const waiting = [];
+const tenantBusy = new Map();
 const busy = () => Object.assign(new Error('Scripts are busy right now, try again in a moment'), { name: 'Busy' });
-function lease() {
+const take = (slot, tenant) => { slot.busy = true; slot.tenant = tenant; tenantBusy.set(tenant, (tenantBusy.get(tenant) ?? 0) + 1); return slot; };
+const underCap = (tenant) => (tenantBusy.get(tenant) ?? 0) < PER_TENANT;
+function lease(tenant = null) {
   const free = slots.find((x) => !x.busy);
-  if (free) { free.busy = true; return Promise.resolve(free); }
+  if (free && underCap(tenant)) return Promise.resolve(take(free, tenant));
   if (waiting.length >= MAX_QUEUE) return Promise.reject(busy());
   return new Promise((resolve, reject) => {
-    const w = { resolve, timer: setTimeout(() => { waiting.splice(waiting.indexOf(w), 1); reject(busy()); }, MAX_WAIT_MS) };
+    const w = { resolve, tenant, timer: setTimeout(() => { waiting.splice(waiting.indexOf(w), 1); reject(busy()); }, MAX_WAIT_MS) };
     waiting.push(w);
   });
 }
-function release(slot) { const w = waiting.shift(); if (w) { clearTimeout(w.timer); w.resolve(slot); } else slot.busy = false; }
+function release(slot) {
+  const t = slot.tenant; tenantBusy.set(t, (tenantBusy.get(t) ?? 1) - 1); if (!tenantBusy.get(t)) tenantBusy.delete(t);
+  slot.busy = false; slot.tenant = null;
+  const at = waiting.findIndex((w) => underCap(w.tenant)); // first in line whose organisation is under its cap
+  if (at >= 0) { const [w] = waiting.splice(at, 1); clearTimeout(w.timer); w.resolve(take(slot, w.tenant)); }
+}
 const moduleOf = async (slot) => (slot.mod ??= await newQuickJSAsyncWASMModule());
 /** How many runs are executing and waiting (for health checks and tests). */
-export const sandboxLoad = () => ({ running: slots.filter((x) => x.busy).length, waiting: waiting.length, slots: SLOTS });
+export const sandboxLoad = () => ({ running: slots.filter((x) => x.busy).length, waiting: waiting.length, slots: SLOTS, perTenant: PER_TENANT });
 
 const PRELUDE = `
 const __json = (v) => JSON.stringify(v === undefined ? null : v);
@@ -55,7 +64,7 @@ globalThis.console = { log: __log('info'), info: __log('info'), warn: __log('war
 /** Runs `code` (the body of an async function) and returns `{ ok, value }` or `{ ok: false, error: { name, message } }`, plus the logs and the time it took. */
 export async function runInSandbox(opts) {
   let slot;
-  try { slot = await lease(); } catch (e) { return { ok: false, error: { name: e.name, message: e.message }, logs: [], ms: 0, busy: true }; }
+  try { slot = await lease(opts.tenantKey ?? null); } catch (e) { return { ok: false, error: { name: e.name, message: e.message }, logs: [], ms: 0, busy: true }; }
   try { return await runLeased(slot, opts); } finally { release(slot); }
 }
 

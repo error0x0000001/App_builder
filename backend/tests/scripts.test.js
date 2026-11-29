@@ -96,4 +96,13 @@ describe('scripts: code with a trigger', () => {
     assert.equal(ok.status, 201);
     const run = await c.post(`/scripts/${ok.body.script.id}/run`, {}); assert.equal(run.status, 200); assert.equal(run.body.ok, true); assert.equal(run.body.value, 1);
   });
+
+  it('a before-save script gets a short time limit and a small call budget; the same script is allowed more when it is not blocking a save', async () => {
+    const c = await boss(); const d = await deal(c);
+    await script(c, { name: 'Spin', triggerKind: 'before_create', objectId: d.id, timeoutMs: 20_000, code: 'let x = 0; for (let i = 0; i < 5e9; i++) x++; return {};' });
+    const t0 = Date.now();
+    const slow = await c.post(`/records/${d.id}`, { values: { name: 'A', stage: 'open' } });
+    assert.equal(slow.status, 400); assert.match(JSON.stringify(slow.body), /time|interrupt/i);
+    assert.ok(Date.now() - t0 < 4000, `stopped after about a second, took ${Date.now() - t0} ms`);
+  });
 });

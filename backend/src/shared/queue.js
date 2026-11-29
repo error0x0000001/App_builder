@@ -9,6 +9,7 @@ export const QUEUES = Object.freeze({
   NOTIFY_CHANNELS: 'notify-channels',
   DEPLOY: 'deployments-run',
   DEPLOY_TICK: 'deployments-tick',
+  SCRIPT_EVENT: 'scripts-event',
   SCRIPT_RUN: 'scripts-run',
   SCRIPT_CRON: 'scripts-cron',
 });
@@ -18,6 +19,7 @@ const QUEUE_OPTIONS = {
   [QUEUES.NOTIFY_CHANNELS]: { retryLimit: 4, retryDelay: 15, retryBackoff: true, deleteAfterSeconds: 3600 },
   [QUEUES.DEPLOY]: { retryLimit: 0, deleteAfterSeconds: 86_400, expireInSeconds: 3 * 3600 },
   [QUEUES.DEPLOY_TICK]: { retryLimit: 0 },
+  [QUEUES.SCRIPT_EVENT]: { retryLimit: 3, retryDelay: 5, retryBackoff: true, deleteAfterSeconds: 3600 },
   [QUEUES.SCRIPT_RUN]: { retryLimit: 1, retryDelay: 10, deleteAfterSeconds: 3600 },
   [QUEUES.SCRIPT_CRON]: { retryLimit: 0, deleteAfterSeconds: 3600 },
   [QUEUES.CLEANUP]: { retryLimit: 1 },
@@ -32,3 +34,9 @@ export async function createBoss({ max = 4 } = {}) {
   for (const [name, options] of Object.entries(QUEUE_OPTIONS)) await boss.createQueue(name, options);
   return boss;
 }
+
+/**
+ * Lets pg-boss insert a job inside a Drizzle transaction (`boss.send(queue, data, { db: txDb(tx) })`): the job is committed with
+ * the change that caused it, or not at all — the transactional-outbox guarantee, using pg-boss's own job table as the outbox.
+ */
+export const txDb = (tx) => ({ executeSql: (text, values) => tx.session.client.query(text, values) });

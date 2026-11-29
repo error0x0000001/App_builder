@@ -3,20 +3,31 @@ import * as OTPAuth from 'otpauth';
 import { createApp } from '../src/services/api/app.js';
 import { createContainer } from '../src/services/api/container.js';
 import { pool } from '../src/shared/db/index.js';
+import { QUEUES, createBoss } from '../src/shared/queue.js';
+import { startWorkers } from '../src/services/worker/workers.js';
 
-/** Boots the real API on an ephemeral port with an in-memory outbox instead of a queue. */
+/**
+ * Boots the real API on an ephemeral port with the real pg-boss queue and embedded workers for the script queues.
+ * Mail and deployment jobs are captured in memory instead (a test reads the link it was sent, or runs the deployment itself).
+ */
 export async function startServer() {
   const outbox = [];
-  const boss = { send: async (queue, payload) => outbox.push(payload) };
+  const realBoss = await createBoss({ max: 4 });
+  const captured = new Set([QUEUES.SEND_EMAIL, QUEUES.DEPLOY]);
+  const boss = {
+    send: (queue, data, options) => (captured.has(queue) ? (outbox.push(data), Promise.resolve(null)) : realBoss.send(queue, data, options)),
+    schedule: (...a) => realBoss.schedule(...a), unschedule: (...a) => realBoss.unschedule(...a), work: (...a) => realBoss.work(...a), offWork: (...a) => realBoss.offWork(...a),
+  };
   const container = createContainer({ boss });
+  const workers = await startWorkers({ boss, cache: container.cache, schedule: false, only: [QUEUES.SCRIPT_EVENT, QUEUES.SCRIPT_RUN, QUEUES.SCRIPT_CRON] });
   const server = createApp(container).listen(0);
   container.realtime.attach(server);
   container.terminals?.attach(server);
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
   return {
-    base, outbox, container, wsUrl: `ws://127.0.0.1:${server.address().port}/api/v1/realtime`,
+    base, outbox, container, boss: realBoss, wsUrl: `ws://127.0.0.1:${server.address().port}/api/v1/realtime`,
     mailTo: (to, template) => [...outbox].reverse().find((m) => m.to === to && (!template || m.template === template)),
-    stop: async () => { server.close(); await container.close(); await pool.end(); },
+    stop: async () => { server.close(); await workers.stop(); await realBoss.stop({ graceful: false, wait: true, timeout: 3000 }); await container.close(); await pool.end(); },
   };
 }
 

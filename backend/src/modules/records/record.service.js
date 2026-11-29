@@ -59,10 +59,13 @@ export class RecordService {
   /** Whether the object has a record table yet (blocks show sample data until it does). */
   async hasTable(objectId) {
     if (this.tables.get(objectId)) return true;
-    const recent = this.missing.get(objectId); if (recent && recent > Date.now()) return false; // "no table yet" is remembered for a few seconds
+    // "no table yet" is remembered briefly, but only for the cache version it was seen at: a write by another process (which may have just
+    // created the table) bumps that version, so the memory never outlives the change that made it wrong.
+    const version = await this.cache.version(NS(objectId));
+    const recent = this.missing.get(objectId); if (recent && recent.until > Date.now() && recent.version === version) return false;
     const r = await this.db.execute(sql`select to_regclass(${`public.${tableOf(objectId)}`}) as t`);
     const has = r.rows[0]?.t !== null && r.rows[0]?.t !== undefined;
-    if (has) this.tables.set(objectId, true); else this.missing.set(objectId, Date.now() + 5_000);
+    if (has) this.tables.set(objectId, true); else this.missing.set(objectId, { until: Date.now() + 5_000, version });
     return has;
   }
 
@@ -318,11 +321,10 @@ export class RecordService {
         cols.push(ident(colOf(f.id))); vals.push(this.#bind(f, bound));
       }
       await tx.execute(sql`insert into ${ident(table)} (id, tenant_id, workspace_id, created_by, updated_by${cols.length ? sql`, ${sql.join(cols, sql`, `)}` : sql``}) values (${id}, ${ctx.tenantId}, ${ctx.workspaceId ?? null}, ${ctx.userId}, ${ctx.userId}${vals.length ? sql`, ${sql.join(vals, sql`, `)}` : sql``})`);
+      await this.scripts?.enqueueAfter(tx, 'create', ctx, objectId, { recordId: id }); // committed with the record
     });
     await this.cache.bump(NS(objectId));
-    const created = await this.get(ctx, objectId, id);
-    await this.scripts?.after('create', ctx, objectId, { record: created });
-    return created;
+    return this.get(ctx, objectId, id);
   }
 
   async update(ctx, objectId, recordId, patch) {
@@ -340,10 +342,13 @@ export class RecordService {
       let bound; try { bound = toDb(f, result.fields[f.key]?.value ?? merged[f.key]); } catch (e) { throw new ValidationError({ [f.key]: e.message }); }
       sets.push(sql`${ident(colOf(f.id))} = ${this.#bind(f, bound)}`);
     }
-    await this.db.execute(sql`update ${ident(table)} set ${sql.join([...sets, sql`updated_at = now()`, sql`updated_by = ${ctx.userId}`], sql`, `)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
+    const changedKeys = Object.keys(patch).filter((k) => JSON.stringify(current.values[k] ?? null) !== JSON.stringify(result.fields[k]?.value ?? merged[k] ?? null));
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`update ${ident(table)} set ${sql.join([...sets, sql`updated_at = now()`, sql`updated_by = ${ctx.userId}`], sql`, `)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
+      await this.scripts?.enqueueAfter(tx, 'update', ctx, objectId, { recordId, original: current, changedKeys }); // committed with the change
+    });
     await this.cache.bump(NS(objectId));
     const updated = await this.get(ctx, objectId, recordId);
-    await this.scripts?.after('update', ctx, objectId, { record: updated, original: current, changedKeys: Object.keys(patch).filter((k) => JSON.stringify(current.values[k] ?? null) !== JSON.stringify(updated.values[k] ?? null)) });
     return updated;
   }
 
@@ -352,9 +357,11 @@ export class RecordService {
     const perms = await this.#perms(ctx, object); this.access.assert(perms, 'delete');
     const current = await this.get(ctx, objectId, recordId); // the same visibility rules as reading
     if (this.scripts) await this.scripts.before('delete', ctx, objectId, { current, id: recordId });
-    await this.db.execute(sql`delete from ${ident(table)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`delete from ${ident(table)} where tenant_id = ${ctx.tenantId} and id = ${recordId}`);
+      await this.scripts?.enqueueAfter(tx, 'delete', ctx, objectId, { recordId, record: current, original: current });
+    });
     await this.cache.bump(NS(objectId));
-    await this.scripts?.after('delete', ctx, objectId, { record: current, original: current });
   }
 
   #knownKeys(fields, input) {

@@ -15,7 +15,8 @@ const schema = z.object({
   INTEGRATIONS_ALLOW_PRIVATE_HOSTS: bool, // let integrations (SMTP, S3 endpoint, style URL) point at private-network addresses: on-premise installs and tests only
   DEPLOYMENTS_ENABLED: bool, // the Deployments system app (servers, projects, services). Off = never constructed, routed or shown.
   DEPLOYMENTS_ALLOW_LOCAL: bool, // let Deployments run on the API's own machine (needs Docker there). Off = SSH servers only.
-  SCRIPTS_INLINE: bool, // run after-event scripts inside the API process instead of queueing them (tests, single-process setups). Default off: the worker runs them.
+  WORKER_EMBEDDED: bool, // run the queue consumers (pg-boss workers) and the schedules inside every API process: small boxes with no separate worker service. Off = the worker service runs them.
+  L2_CACHE: z.enum(['redis', 'off']).default('redis'), // off = in-process cache only (invalidation between API workers then travels over Postgres NOTIFY); chat realtime still uses Redis when REDIS_URL is set
   ACCESS_ADDONS_ENABLED: bool, // permission-set add-ons on top of role + profile (assign on the user page). Off = the feature is never constructed, routed or shown.
   SETUP_REQUESTS_PER_MINUTE: z.coerce.number().int().default(6000), // per-tenant ceiling on Setup API calls (noisy-neighbour guard)
   SEARCH_REQUESTS_PER_10S: z.coerce.number().int().default(200), // per person; typing is bursty, this only stops abuse
@@ -32,6 +33,7 @@ const schema = z.object({
   LOG_ACCESS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'), // log every successful request (errors are always logged)
   TRUST_PROXY: z.coerce.number().default(0),
   WORKER_CONCURRENCY: z.coerce.number().default(5),
+  WORKER_POLL_SECONDS: z.coerce.number().min(0.5).default(1), // how often an idle worker looks for new jobs (pg-boss polls; 0.5 is its minimum)
 
   JWT_SECRET: z.string().min(32),
   ENCRYPTION_KEY: z.string().min(32), // base64-encoded 32 bytes

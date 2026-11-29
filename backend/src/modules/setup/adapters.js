@@ -127,6 +127,37 @@ export function createSetupAdapters({ db, tenants, invitations, sessions, repos,
     },
   };
 
-  sessionManagement.volatile = true; users.volatile = true; loginHistory.volatile = true; scheduledJobs.volatile = true; auditTrail.volatile = true; // these change outside this service
-  return { 'scheduled-jobs': scheduledJobs, users, 'login-history': loginHistory, 'session-management': sessionManagement, 'view-setup-audit-trail': auditTrail };
+  /**
+   * What the queue is doing, straight from pg-boss's own job table: queued, scheduled, running, retrying, completed, failed — and why.
+   * An organisation sees its own jobs (the payload carries `tenantId`) plus the system housekeeping jobs.
+   */
+  const SYSTEM_QUEUES = ['cleanup-expired', 'purge-expired-chat', 'deployments-tick'];
+  const backgroundJobs = {
+    async list(ctx, { limit, after }) {
+      const cur = decodeCursor(after);
+      const { rows } = await db.execute(sql`select id, name, state, retry_count, retry_limit, start_after, created_on, started_on, completed_on, output
+        from pgboss.job
+        where created_on > now() - interval '3 days' and (data->>'tenantId' = ${ctx.tenantId} or name = any(${pgArray(SYSTEM_QUEUES, 'text')}))
+          ${cur ? sql`and (created_on, id) < (${cur.t}::timestamptz, ${cur.id}::uuid)` : sql``}
+        order by created_on desc, id desc limit ${limit + 1}`).catch((e) => (e.cause?.code === '42P01' || e.code === '42P01' ? { rows: [] } : Promise.reject(e)));
+      const reason = (o) => { const m = o?.message ?? o?.value?.message ?? (typeof o === 'string' ? o : null); return m ? String(m).replace(/\s+/g, ' ').slice(0, 160) : 'no reason recorded'; };
+      const status = (r) => {
+        switch (r.state) {
+          case 'created': return new Date(r.start_after) > new Date() ? 'Scheduled' : 'Queued';
+          case 'active': return 'Running';
+          case 'retry': return `Retrying — ${reason(r.output)}`;
+          case 'failed': return `Failed — ${reason(r.output)}`;
+          case 'cancelled': return 'Cancelled';
+          default: return 'Completed';
+        }
+      };
+      return {
+        nextCursor: rows.length > limit ? encodeCursor({ t: rows[limit - 1].created_on, id: rows[limit - 1].id }) : null,
+        items: rows.slice(0, limit).map((r) => ({ id: r.id, job: `${r.name} · ${String(r.id).slice(-6)}`, type: `attempt ${r.retry_count + 1} of ${r.retry_limit + 1}`, status: status(r), started: r.started_on ?? r.created_on })),
+      };
+    },
+  };
+
+  sessionManagement.volatile = true; users.volatile = true; loginHistory.volatile = true; scheduledJobs.volatile = true; backgroundJobs.volatile = true; auditTrail.volatile = true; // these change outside this service
+  return { 'scheduled-jobs': scheduledJobs, 'background-jobs': backgroundJobs, users, 'login-history': loginHistory, 'session-management': sessionManagement, 'view-setup-audit-trail': auditTrail };
 }

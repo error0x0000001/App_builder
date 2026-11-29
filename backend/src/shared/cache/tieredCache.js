@@ -15,8 +15,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * degrades to a single-process cache (tests / dev).
  */
 export class TieredCache {
-  constructor({ redis = null, subscriber = null, logger, maxEntries = 20_000 }) {
+  constructor({ redis = null, subscriber = null, pgPool = null, logger, maxEntries = 20_000 }) {
     this.redis = redis;
+    this.pgPool = pgPool;
     this.logger = logger;
     this.l1 = new LRUCache({ max: maxEntries });
     this.versions = new Map(); // ns -> { v, until }
@@ -27,6 +28,7 @@ export class TieredCache {
     this.subscriber = subscriber;
     this.closed = false;
     if (subscriber) this.#tail().catch((e) => logger.error({ err: e }, 'cache invalidation reader stopped'));
+    else if (pgPool) this.#listen().catch((e) => logger.warn({ err: e.message }, 'postgres cache invalidation unavailable: this process invalidates only for itself'));
   }
 
   /**
@@ -50,7 +52,18 @@ export class TieredCache {
     }
   }
 
-  stop() { this.closed = true; this.subscriber?.disconnect(); }
+  /**
+   * No Redis (L2_CACHE=off): the processes tell each other about a write over Postgres LISTEN/NOTIFY. Each one drops its own version of the
+   * namespace, so every cached page of it becomes unreachable there too. (L1 is per process; there is no shared L2 to keep in step.)
+   */
+  async #listen() {
+    this.listener = await this.pgPool.connect();
+    this.listener.on('notification', (m) => { if (m.channel === 'cache_inv' && m.payload) { this.localVersions.set(m.payload, (this.localVersions.get(m.payload) ?? 0) + 1); this.versions.delete(m.payload); } });
+    this.listener.on('error', () => {});
+    await this.listener.query('LISTEN cache_inv');
+  }
+
+  stop() { this.closed = true; this.subscriber?.disconnect(); if (this.listener) { this.listener.query('UNLISTEN cache_inv').catch(() => {}).finally(() => { this.listener.release(); this.listener = null; }); } }
 
   /** Redis call that never throws: on failure (outage/timeout) returns `fallback` so callers degrade to memory/DB. */
   async #redis(fn, fallback = null) {
@@ -77,6 +90,7 @@ export class TieredCache {
       ? await this.#redis(async (r) => (await r.multi().incr(`v:${ns}`).xadd(INVALIDATION_STREAM, 'MAXLEN', '~', STREAM_MAXLEN, '*', 'ns', ns).exec())[0][1])
       : null;
     const v = remote ?? local;
+    if (!this.redis && this.pgPool) this.pgPool.query('select pg_notify($1, $2)', ['cache_inv', ns]).catch(() => {}); // the other processes
     this.versions.set(ns, { v, until: Date.now() + VERSION_TTL_MS });
     return v;
   }

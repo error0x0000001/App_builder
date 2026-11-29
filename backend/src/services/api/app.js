@@ -9,6 +9,7 @@ import { db } from '../../shared/db/index.js';
 import { logger } from '../../shared/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestContext } from './middleware/requestContext.js';
+import { idempotency } from './middleware/idempotency.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { driveRoutes } from './routes/drive.routes.js';
 import { peopleRoutes } from './routes/people.routes.js';
@@ -49,6 +50,7 @@ export function createApp(container, { recycler } = {}) {
   app.use(pinoHttp({ logger, customLogLevel: (req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : config.LOG_ACCESS && !req.url.startsWith('/health') ? 'info' : 'silent') }));
   app.use(requestContext);
   if (recycler) app.use(recycler);
+  app.use(idempotency(container.tokens));
 
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
   app.get('/health/ready', async (req, res) => {

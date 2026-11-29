@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
+import { QUEUES, txDb } from '../../shared/queue.js';
 import { v7 as uuidv7 } from 'uuid';
-import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
+import { AppError, ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { safeRequest } from '../../shared/net/safeRequest.js';
 import { boundedCondition, evaluateCondition } from '../objects/engine/conditions.js';
 import { parseFilter } from '../records/filter.js';
@@ -9,7 +10,9 @@ import { RECORD_TRIGGERS, scriptBodySchema } from './schemas.js';
 
 const NS = (tenantId) => `scripts:${tenantId}`;
 const MAX_DEPTH = 3; // a script that saves a record can fire scripts; this stops them from calling each other for ever
-const LIMITS = { db: 100, http: 10, notify: 10 };
+const LIMITS = { db: 100, http: 10, notify: 10, timeoutMs: 30_000 };
+// A before-save script runs inside the person's save: it gets a short time limit and a small call budget (Salesforce gives synchronous Apex a third of what async gets).
+const SYNC_LIMITS = { db: 20, http: 2, notify: 3, timeoutMs: 1000 };
 const dto = (r) => ({
   id: r.id, tenantId: r.tenant_id, name: r.name, description: r.description, code: r.code, enabled: r.enabled, triggerKind: r.trigger_kind, objectId: r.object_id, workspaceId: r.workspace_id,
   changedFields: r.changed_fields ?? [], preCondition: r.pre_condition ?? null, condition: r.condition ?? null, cron: r.cron, timezone: r.timezone, timeoutMs: r.timeout_ms,
@@ -27,9 +30,8 @@ const dto = (r) => ({
  * rules, validation and access all apply; schedules act as the person who last saved the script.
  */
 export class ScriptService {
-  constructor({ db, repos, records, objectDefs, cache, boss = null, notifier = null, allowPrivateHosts = false, inline = false, logger = null }) {
-    Object.assign(this, { db, repos, records, objectDefs, cache, boss, notifier, allowPrivateHosts, inline, logger });
-    this.running = new Set();
+  constructor({ db, repos, records, objectDefs, cache, boss = null, notifier = null, allowPrivateHosts = false, logger = null }) {
+    Object.assign(this, { db, repos, records, objectDefs, cache, boss, notifier, allowPrivateHosts, logger });
   }
 
   // ---------------------------------------------------------------------------------------------------------- definitions
@@ -111,11 +113,12 @@ export class ScriptService {
 
   /** One script, one run: the sandbox with the records API acting as `ctx`; the outcome is stored (the last 200 runs of a script are kept). */
   async run({ script, ctx, record = null, records = null, params = {}, trigger, original = null, changes = null }) {
-    const state = { db: 0, http: 0, notify: 0 };
+    const limits = trigger?.startsWith('before_') ? SYNC_LIMITS : LIMITS;
+    const state = { db: 0, http: 0, notify: 0, limits };
     const depth = (ctx.scriptDepth ?? 0);
     const host = (name, args) => this.#host(name, args, { ctx: { ...ctx, scriptDepth: depth + 1 }, state, script });
     const out = await runInSandbox({
-      code: script.code, host, timeoutMs: script.timeoutMs,
+      code: script.code, host, timeoutMs: Math.min(script.timeoutMs, limits.timeoutMs), tenantKey: ctx.tenantId,
       globals: { record, records, original, changes, params, user: { id: ctx.userId, role: ctx.role, workspaceId: ctx.workspaceId }, trigger: { kind: trigger, script: script.name, object: script.objectId } },
     });
     const status = out.ok ? 'success' : out.error.name === 'Reject' ? 'rejected' : out.error.name === 'Timeout' ? 'timeout' : 'error';
@@ -136,8 +139,8 @@ export class ScriptService {
   /** What a script can reach. Everything goes through RecordService as the acting person, with call limits per run. */
   async #host(name, args, { ctx, state, script }) {
     const [group] = name.split('.');
-    if (group === 'db' && ++state.db > LIMITS.db) throw new Error(`A script may make ${LIMITS.db} database calls per run`);
-    if (group === 'http' && ++state.http > LIMITS.http) throw new Error(`A script may make ${LIMITS.http} web requests per run`);
+    if (group === 'db' && ++state.db > state.limits.db) throw new Error(`A ${state.limits === SYNC_LIMITS ? 'before-save ' : ''}script may make ${state.limits.db} database calls per run`);
+    if (group === 'http' && ++state.http > state.limits.http) throw new Error(`A ${state.limits === SYNC_LIMITS ? 'before-save ' : ''}script may make ${state.limits.http} web requests per run`);
     const rec = (r) => ({ id: r.id, ...r.values });
     switch (name) {
       case 'db.find': {
@@ -157,7 +160,7 @@ export class ScriptService {
         return { status: res.status, ok: res.status >= 200 && res.status < 300, headers: res.headers, body: res.body, json };
       }
       case 'notify': {
-        if (++state.notify > LIMITS.notify) throw new Error(`A script may send ${LIMITS.notify} notifications per run`);
+        if (++state.notify > state.limits.notify) throw new Error(`A ${state.limits === SYNC_LIMITS ? 'before-save ' : ''}script may send ${state.limits.notify} notifications per run`);
         const [m = {}] = args; await this.notifier?.post(ctx.tenantId, { kind: 'scripts', title: String(m.title ?? script.name).slice(0, 120), text: String(m.text ?? '').slice(0, 1000), link: m.link }); return true;
       }
       default: throw new Error(`Unknown call ${name}`);
@@ -196,26 +199,39 @@ export class ScriptService {
       const merged = { ...(current?.values ?? {}), ...pending };
       if (!this.#matches(script, { record: merged, original: current?.values, changedKeys: Object.keys(pending), mode })) continue;
       const out = await this.run({ script, ctx, record: { id, ...merged }, original: current?.values ?? null, changes: pending, trigger: `before_${mode}` });
+      if (out.busy) throw new AppError(503, 'SCRIPTS_BUSY', 'Scripts are busy right now, please try again in a moment.'); // load, not a mistake in the data
       if (!out.ok) throw new ValidationError({ script: `${script.name}: ${out.error.message}` });
       if (out.value && typeof out.value === 'object' && out.value.values && typeof out.value.values === 'object') pending = { ...pending, ...out.value.values };
     }
     return pending;
   }
 
-  /** After a record was saved: matching scripts are queued for the worker (or run here when there is no queue). Never blocks or fails the save. */
-  async after(mode, ctx, objectId, { record, original = null, changedKeys = [] }) {
-    if ((ctx.scriptDepth ?? 0) >= MAX_DEPTH) return;
-    try {
-      const scripts = (await this.#matching(ctx.tenantId, `after_${mode}`, objectId)).filter((s) => this.#matches(s, { record: record.values, original: original?.values, changedKeys, mode }));
-      for (const script of scripts) {
-        const job = { tenantId: ctx.tenantId, scriptId: script.id, userId: ctx.userId, workspaceId: ctx.workspaceId, trigger: `after_${mode}`, record: { id: record.id, ...record.values }, original: original ? { id: original.id, ...original.values } : null, changes: changedKeys, depth: (ctx.scriptDepth ?? 0) + 1 };
-        if (this.boss && !this.inline) await this.boss.send('scripts-run', job);
-        else { const p = this.execute(job).catch((e) => this.logger?.warn({ err: e.message }, 'script failed')); this.running.add(p); p.finally(() => this.running.delete(p)); }
-      }
-    } catch (e) { this.logger?.warn({ err: e.message }, 'after-scripts not started'); }
+  /** Is there any enabled after-script for this event? (one cached lookup — objects without scripts queue nothing) */
+  async hasAfter(tenantId, mode, objectId) { return (await this.#matching(tenantId, `after_${mode}`, objectId)).length > 0; }
+
+  /**
+   * Called INSIDE the record's own transaction: pg-boss inserts the job through that transaction (`txDb`), so it is committed with the
+   * change — never lost, never describing a rolled-back change (the transactional outbox, with pg-boss's job table as the outbox).
+   * The consumer (`onRecordEvent`) reads the saved record, picks the matching scripts and queues one `scripts-run` each.
+   */
+  async enqueueAfter(tx, mode, ctx, objectId, { recordId, record = null, original = null, changedKeys = [] }) {
+    if (!this.boss || (ctx.scriptDepth ?? 0) >= MAX_DEPTH) return;
+    if (!(await this.hasAfter(ctx.tenantId, mode, objectId))) return;
+    await this.boss.send(QUEUES.SCRIPT_EVENT, { tenantId: ctx.tenantId, objectId, mode, recordId, record, original: original ? { id: original.id, values: original.values } : null, changedKeys, userId: ctx.userId, workspaceId: ctx.workspaceId ?? null, depth: (ctx.scriptDepth ?? 0) + 1 }, { db: txDb(tx) });
   }
-  /** Waits for scripts started inline (tests use this). */
-  async idle() { while (this.running.size) await Promise.allSettled([...this.running]); }
+
+  /** Consumer of `scripts-event`. One `scripts-run` per matching script, de-duplicated by key, so a retried event never runs a script twice. */
+  async onRecordEvent(job) {
+    const p = job.data;
+    const member = await this.repos.memberships.find(p.tenantId, p.userId); if (!member) return;
+    const ctx = { tenantId: p.tenantId, userId: member.userId, role: member.role, profileId: member.profileId, workspaceId: p.workspaceId, scriptDepth: p.depth };
+    const record = p.mode === 'delete' ? p.record : await this.records.get(ctx, p.objectId, p.recordId).catch(() => null);
+    if (!record) return; // gone since (deleted, or no longer visible to the person who changed it)
+    const scripts = (await this.#matching(p.tenantId, `after_${p.mode}`, p.objectId)).filter((sc) => this.#matches(sc, { record: record.values, original: p.original?.values, changedKeys: p.changedKeys ?? [], mode: p.mode }));
+    for (const script of scripts) {
+      await this.boss.send(QUEUES.SCRIPT_RUN, { tenantId: p.tenantId, scriptId: script.id, userId: p.userId, workspaceId: p.workspaceId, trigger: `after_${p.mode}`, record: { id: record.id, ...record.values }, original: p.original ? { id: p.original.id, ...p.original.values } : null, changes: Object.fromEntries((p.changedKeys ?? []).map((k) => [k, record.values[k]])), depth: p.depth }, { singletonKey: `${job.id}:${script.id}` });
+    }
+  }
 
   /** A queued job: an after-trigger (as the person who caused it) or a schedule (as the person who last saved the script). */
   async execute(job) {

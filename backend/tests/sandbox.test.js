@@ -17,4 +17,16 @@ describe('script sandbox under load', () => {
     assert.equal(r.ok, false); assert.match(r.error.message, /time|interrupt/i);
     assert.equal((await runInSandbox({ code: 'return 7;', host: slow })).value, 7);
   });
+
+  it('one organisation cannot take every slot: the others still run while it is queued behind its own cap', async () => {
+    const { sandboxLoad } = await import('../src/modules/scripts/sandbox.js');
+    const cap = sandboxLoad().perTenant; assert.ok(cap < sandboxLoad().slots, 'a cap below the number of slots');
+    const slowCode = 'await db.find("X", {}); return 1;'; const slowHost = async () => { await new Promise((r) => setTimeout(r, 300)); return { n: 1 }; };
+    const hog = Array.from({ length: cap * 3 }, () => runInSandbox({ code: slowCode, host: slowHost, tenantKey: 'hog' }));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(sandboxLoad().running, cap, 'the hog holds only its cap');
+    const t0 = Date.now(); const other = await runInSandbox({ code: 'return 7;', host: slowHost, tenantKey: 'other' });
+    assert.equal(other.value, 7); assert.ok(Date.now() - t0 < 250, 'another organisation was not made to wait for the hog');
+    assert.ok((await Promise.all(hog)).every((r) => r.ok), 'the hog\'s runs all finish, in turn');
+  });
 });
