@@ -48,7 +48,7 @@ function LiveRail({ service, openLog }) {
           </div>
         ) : <p className="text-sm text-muted">{service.status === 'done' ? (stats.isPending ? 'Reading the server…' : 'No numbers yet.') : 'Deploy it to see CPU and memory here.'}</p>}
       </Panel>
-      <Panel icon="rocket" color="purple" title="Recent deployments" bodyClassName="p-0" action={<Link to={`/app/deployments/s/${service.id}/deployments`} className="text-xs font-semibold text-link hover:underline">All</Link>}>
+      <Panel icon="rocket" color="purple" title="Recent deployments" bodyClassName="p-0" action={<Link to={`/deployments/s/${service.id}/deployments`} className="text-xs font-semibold text-link hover:underline">All</Link>}>
         {(recent.data?.deployments ?? []).length === 0 ? <p className="p-4 text-sm text-muted">Nothing deployed yet.</p> : (
           <ul className="divide-y divide-line">{recent.data.deployments.slice(0, 5).map((d) => (
             <li key={d.id}><button type="button" onClick={() => openLog(d.id)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-surface-2"><StatusBadge status={d.status} of="deployment" /><span className="min-w-0 flex-1 truncate text-ink">{d.title}</span><time className="shrink-0 text-xs text-muted">{ago(d.startedAt)}</time></button></li>
@@ -301,7 +301,7 @@ export default function ServicePage() {
   const live = service.status === 'done' || service.status === 'error';
   return (
     <div className="space-y-5">
-      <PageToolbar meta={<Link to={service.previewOf ? `/app/deployments/s/${service.previewOf}` : '/app/deployments'} className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />{service.previewOf ? 'Back to the service' : 'Deployments'}</Link>} />
+      <PageToolbar meta={<Link to={service.previewOf ? `/deployments/s/${service.previewOf}` : '/deployments'} className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />{service.previewOf ? 'Back to the service' : 'Deployments'}</Link>} />
       <header style={{ '--c': `var(--fi-${KINDS[service.kind]?.hue ?? 'blue'})`, background: 'linear-gradient(120deg, color-mix(in srgb, var(--c) 22%, var(--surface)) 0%, color-mix(in srgb, var(--c) 8%, var(--surface)) 55%, var(--surface) 100%)' }} className="rounded-2xl border border-line p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <KindTile kind={service.kind} size="lg" />
@@ -318,7 +318,7 @@ export default function ServicePage() {
         {service.domains.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{service.domains.slice(0, 4).map((d) => <a key={d.id} href={d.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-link ring-1 ring-line hover:underline"><Icon name="link" className="size-3" />{d.host}</a>)}</div>}
       </header>
       {error && <Alert tone="error">{error}</Alert>}
-      <div className="overflow-x-auto"><Tabs tabs={tabs.map(({ icon, ...t }) => t)} value={tab} onChange={(id) => navigate(id === 'overview' ? `/app/deployments/s/${serviceId}` : `/app/deployments/s/${serviceId}/${id}`)} label="Service" /></div>
+      <div className="overflow-x-auto"><Tabs tabs={tabs.map(({ icon, ...t }) => t)} value={tab} onChange={(id) => navigate(id === 'overview' ? `/deployments/s/${serviceId}` : `/deployments/s/${serviceId}/${id}`)} label="Service" /></div>
       {tab === 'overview' && <Overview service={service} secrets={secrets} reveal={reveal} openLog={setLogId} onChanged={refresh} />}
       {tab === 'deployments' && <DeploymentsTab service={service} onRollback={(d) => setConfirm({ type: 'rollback', d })} />}
       {tab === 'logs' && <LogsTab service={service} />}
@@ -332,7 +332,7 @@ export default function ServicePage() {
       {tab === 'settings' && <SettingsTab service={service} onChange={refresh} onDelete={() => setConfirm({ type: 'delete' })} />}
       {logId && <LogSheet deploymentId={logId} onClose={() => setLogId(null)} />}
       <ConfirmDialog open={Boolean(confirm)} danger={confirm?.type === 'delete'} confirmLabel={confirm?.type === 'delete' ? 'Delete' : 'Roll back'} title={confirm?.type === 'delete' ? `Delete ${service.name}?` : 'Roll back to this deployment?'} description={confirm?.type === 'delete' ? 'The service is stopped and removed. Volumes on the server are kept.' : `Runs the image from “${confirm?.d?.title}” again.`}
-        onConfirm={async () => { try { if (confirm.type === 'delete') { await deploymentsApi.deleteService(serviceId); await refresh(); navigate('/app/deployments'); } else { const { deployment } = await deploymentsApi.rollback(serviceId, confirm.d.id); await refresh(); setLogId(deployment.id); } } catch (e) { setError(e.message); } }} onClose={() => setConfirm(null)} />
+        onConfirm={async () => { try { if (confirm.type === 'delete') { await deploymentsApi.deleteService(serviceId); await refresh(); navigate('/deployments'); } else { const { deployment } = await deploymentsApi.rollback(serviceId, confirm.d.id); await refresh(); setLogId(deployment.id); } } catch (e) { setError(e.message); } }} onClose={() => setConfirm(null)} />
     </div>
   );
 }

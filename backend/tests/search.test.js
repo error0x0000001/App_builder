@@ -32,7 +32,7 @@ describe('global search', () => {
   it('records come from registered sources, and each source decides what the person may see', async () => {
     const { client } = await registerUser(server);
     const original = server.container.search.recordSources;
-    server.container.search.recordSources = [{ search: async (ctx, query) => (ctx.actor.role === 'owner' ? [{ id: 'r1', kind: 'record', title: `Result for ${query}`, subtitle: '', tag: 'Things', to: '/app/o/Thing?open=r1' }] : []) }];
+    server.container.search.recordSources = [{ search: async (ctx, query) => (ctx.actor.role === 'owner' ? [{ id: 'r1', kind: 'record', title: `Result for ${query}`, subtitle: '', tag: 'Things', to: '/o/Thing?open=r1' }] : []) }];
     try {
       const { person: member } = await join(client, 'member');
       assert.equal((await find(client, 'ada')).groups.records[0].title, 'Result for ada');
@@ -58,7 +58,7 @@ describe('global search', () => {
 
     const adminHit = await find(boss, 'minimum password');
     assert.ok(adminHit.groups.navigation.some((s) => s.kind === 'setting' && s.title === 'Minimum password length' && /password-policies/.test(s.to)), 'admins find individual settings');
-    assert.ok((await find(boss, 'password pol')).groups.navigation.some((s) => s.kind === 'page' && s.to === '/app/setup/password-policies'), 'and Setup pages');
+    assert.ok((await find(boss, 'password pol')).groups.navigation.some((s) => s.kind === 'page' && s.to === '/setup/password-policies'), 'and Setup pages');
     assert.ok((await find(boss, 'read only')).groups.navigation.some((s) => s.kind === 'config' && s.subtitle === 'Profile'), 'and the real configuration: profiles');
     assert.equal((await find(member, 'password')).groups.navigation, undefined, 'members get no Setup results');
   });

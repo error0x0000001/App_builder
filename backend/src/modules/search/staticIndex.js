@@ -4,9 +4,9 @@ import { SETUP_PAGES } from '@app/shared/setup-registry';
 const entries = [];
 for (const page of Object.values(SETUP_PAGES)) {
   const section = page.path?.join(' › ') ?? '';
-  entries.push({ kind: 'page', title: page.name, subtitle: section, to: `/app/setup/${page.key}`, haystack: page.name.toLowerCase() });
+  entries.push({ kind: 'page', title: page.name, subtitle: section, to: `/setup/${page.key}`, haystack: page.name.toLowerCase() });
   for (const field of page.sections?.flatMap((s) => s.fields ?? []) ?? []) {
-    entries.push({ kind: 'setting', title: field.label, subtitle: `${page.name}${section ? ` · ${page.path.at(-1)}` : ''}`, to: `/app/setup/${page.key}`, haystack: field.label.toLowerCase() });
+    entries.push({ kind: 'setting', title: field.label, subtitle: `${page.name}${section ? ` · ${page.path.at(-1)}` : ''}`, to: `/setup/${page.key}`, haystack: field.label.toLowerCase() });
   }
 }
 

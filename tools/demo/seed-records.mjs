@@ -30,4 +30,4 @@ for (let i = 0; i < N; i++) {
   for (let d = 0; d < 1 + (i % 4); d++) await call('POST', `/records/${deal.id}`, { values: { name: `${record.values.name} — deal ${d + 1}`, amount: String(1000 + ((i * 313 + d * 777) % 8000)), stage: dealStages[(i + d) % dealStages.length], closeDate: day(5 + i + d * 3), lead: record.id } });
   for (let t = 0; t < 1 + (i % 3); t++) await call('POST', `/records/${task.id}`, { values: { title: `Follow up with ${people[(i + t) % people.length]}`, due: day(t + (i % 7)), status: statuses[(i + t) % statuses.length], priority: priorities[(i * 2 + t) % priorities.length], lead: record.id } });
 }
-console.log(`Seeded ${leads.length} leads with deals and tasks. Open /app/a/crm`);
+console.log(`Seeded ${leads.length} leads with deals and tasks. Open /a/crm`);

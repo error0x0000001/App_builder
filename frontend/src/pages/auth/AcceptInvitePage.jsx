@@ -20,7 +20,7 @@ function NewUserForm({ token, preview }) {
     onSubmit: async ({ confirmPassword, ...values }) => {
       await invitationsApi.accept(values);
       await signedIn();
-      navigate('/app', { replace: true });
+      navigate('/', { replace: true });
     },
   });
   return (
@@ -47,7 +47,7 @@ function ExistingUserAction({ token, preview }) {
     onSubmit: async (values) => {
       const { tenantId } = await invitationsApi.accept(values);
       await switchTenant(tenantId);
-      navigate('/app', { replace: true });
+      navigate('/', { replace: true });
     },
   });
 

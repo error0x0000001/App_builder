@@ -150,7 +150,7 @@ export function ConversationInfo({ conversationId, onClose }) {
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: KEYS.conversation(conversationId) }), qc.invalidateQueries({ queryKey: KEYS.inbox })]);
   const run = (fn) => async (...args) => { setError(null); try { await fn(...args); await refresh(); } catch (e) { setError(e.message); } };
   const setState = run((patch) => chatApi.setState(conversationId, patch));
-  const inviteUrl = conversation?.inviteCode ? `${location.origin}/app/chat/join/${conversation.inviteCode}` : null;
+  const inviteUrl = conversation?.inviteCode ? `${location.origin}/chat/join/${conversation.inviteCode}` : null;
   const title = conversation ? conversationTitle({ ...conversation, peerId }, people) : '';
   const iconPicker = useFilePicker({ multiple: false, accept: 'image/png,image/jpeg,image/webp', onPick: async ([file]) => { try { await chatApi.uploadIcon(conversationId, await squareJpeg(file)); await refresh(); } catch (e) { setError(e.message); } } });
 
@@ -222,7 +222,7 @@ export function ConversationInfo({ conversationId, onClose }) {
             {!group && common?.groups.length > 0 && (
               <Section title="Groups in common" icon="users" color="teal" aside={<Badge tone="neutral">{common.groups.length}</Badge>}>
                 <ul className="-mx-2 space-y-0.5">
-                  {common.groups.map((g) => <li key={g.id}><button type="button" onClick={() => navigate(`/app/chat/${g.id}`)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-2"><ChatAvatar conversation={{ kind: 'group', title: g.title }} people={people} size="size-9" /><span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{g.title}</span><span className="block text-xs text-muted">{g.members} members</span></span></button></li>)}
+                  {common.groups.map((g) => <li key={g.id}><button type="button" onClick={() => navigate(`/chat/${g.id}`)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-2"><ChatAvatar conversation={{ kind: 'group', title: g.title }} people={people} size="size-9" /><span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{g.title}</span><span className="block text-xs text-muted">{g.members} members</span></span></button></li>)}
                 </ul>
               </Section>
             )}
@@ -253,7 +253,7 @@ export function ConversationInfo({ conversationId, onClose }) {
                         <DropdownMenu>
                           <DropdownMenuTrigger>{(props) => <Button {...props} size="icon" variant="ghost" aria-label={`Manage ${nameOf(people, m.userId)}`}><Icon name="more-horizontal" className="size-4" /></Button>}</DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem icon="chat" onSelect={async () => { const dm = await chatApi.openDm(m.userId); navigate(`/app/chat/${dm.conversation.id}`); }}>Message</DropdownMenuItem>
+                            <DropdownMenuItem icon="chat" onSelect={async () => { const dm = await chatApi.openDm(m.userId); navigate(`/chat/${dm.conversation.id}`); }}>Message</DropdownMenuItem>
                             <DropdownMenuItem icon="user" onSelect={run(() => chatApi.setRole(conversationId, m.userId, m.role === 'admin' ? 'member' : 'admin'))}>{m.role === 'admin' ? 'Remove as admin' : 'Make admin'}</DropdownMenuItem>
                             <DropdownMenuItem icon="trash" className="text-danger" onSelect={run(() => chatApi.removeMember(conversationId, m.userId))}>Remove from group</DropdownMenuItem>
                           </DropdownMenuContent>
@@ -271,7 +271,7 @@ export function ConversationInfo({ conversationId, onClose }) {
       </div>
       <ConfirmDialog
         open={leaving} title="Leave this group?" description="You will stop receiving messages and will not be able to read the history unless someone adds you again." confirmLabel="Leave" danger onClose={() => setLeaving(false)}
-        onConfirm={async () => { await chatApi.removeMember(conversationId, user.id); await qc.invalidateQueries({ queryKey: KEYS.inbox }); navigate('/app/chat'); }}
+        onConfirm={async () => { await chatApi.removeMember(conversationId, user.id); await qc.invalidateQueries({ queryKey: KEYS.inbox }); navigate('/chat'); }}
       />
     </div>
   );

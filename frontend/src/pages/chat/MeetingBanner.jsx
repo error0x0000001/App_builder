@@ -11,7 +11,7 @@ export function MeetingBanner({ conversation, title }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const phase = meetingPhase(conversation.meetingAt, now);
   const joined = calls.session?.conversationId === conversation.id;
-  const url = `${location.origin}/app/chat/${conversation.id}`;
+  const url = `${location.origin}/chat/${conversation.id}`;
   if (phase === 'over' && !conversation.activeCall) return <div className="flex items-center gap-2 border-b border-line bg-surface-2 px-4 py-2 text-sm text-muted"><Icon name="calendar" className="size-4" />Meeting was on {formatMeeting(conversation.meetingAt)}</div>;
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 border-b border-line bg-surface-2 px-4 py-2 text-sm">

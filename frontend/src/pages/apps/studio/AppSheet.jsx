@@ -32,12 +32,12 @@ export function AppSheet({ app, meta, onClose }) {
         await appsApi.update(app.key, { label: d.label, description: d.description, icon: d.icon, color: d.color, active: d.active });
         if (roles) await appsApi.setAssignments(app.key, roles.map((orgRole) => ({ orgRole })));
         await refresh(); onClose();
-      } else { const { app: created } = await appsApi.create({ key: d.key, label: d.label, description: d.description, icon: d.icon, color: d.color }); await refresh(); onClose(); navigate(`/app/a/${created.key}`); }
+      } else { const { app: created } = await appsApi.create({ key: d.key, label: d.label, description: d.description, icon: d.icon, color: d.color }); await refresh(); onClose(); navigate(`/a/${created.key}`); }
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  const remove = async () => { await appsApi.remove(app.key); await refresh(); onClose(); navigate('/app'); };
+  const remove = async () => { await appsApi.remove(app.key); await refresh(); onClose(); navigate('/'); };
   return (
-    <Sheet open onClose={onClose} width="w-[32rem]" icon={d.icon} title={editing ? `Edit ${app.label}` : 'New app'} description={editing ? `/app/a/${app.key}` : 'An app is a set of pages you build yourself.'}
+    <Sheet open onClose={onClose} width="w-[32rem]" icon={d.icon} title={editing ? `Edit ${app.label}` : 'New app'} description={editing ? `/a/${app.key}` : 'An app is a set of pages you build yourself.'}
       footer={<div className="flex items-center justify-between">{editing ? <Button variant="ghost" className="text-danger!" onClick={() => setRemoving(true)}>Delete app</Button> : <span />}<div className="flex gap-2"><Button variant="neutral" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!d.label.trim() || !d.key.trim()} onClick={save}>{editing ? 'Save changes' : 'Create app'}</Button></div></div>}>
       <div className="space-y-5">
         <ErrorBox error={error} />

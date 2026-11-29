@@ -784,7 +784,7 @@ export class DeploymentsService {
 
   async #notify(svc, ok, title, error) {
     try {
-      await this.notifier?.post(svc.tenant_id, { kind: 'deploys', title: `${ok ? 'Deployed' : 'Deployment failed'}: ${svc.name}`, text: ok ? `${title} finished.` : `${title} failed: ${String(error).slice(0, 300)}`, link: `${this.appUrl}/app/deployments/s/${svc.id}` });
+      await this.notifier?.post(svc.tenant_id, { kind: 'deploys', title: `${ok ? 'Deployed' : 'Deployment failed'}: ${svc.name}`, text: ok ? `${title} finished.` : `${title} failed: ${String(error).slice(0, 300)}`, link: `${this.appUrl}/deployments/s/${svc.id}` });
     } catch (e) { this.logger?.warn({ err: e.message }, 'deployment notification failed'); }
   }
 

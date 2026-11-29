@@ -36,4 +36,4 @@ await call('POST', `/apps/tabs/${details}/related-lists`, {});
 const chatter = await add(sideTabId, { kind: 'timeline', objectId: lead.id, title: 'Chatter', collapsible: true });
 for (const [l, i, s] of [['Send message', 'mail', 'primary'], ['Log note', 'edit'], ['Activity', 'clock']]) await button(chatter.id, l, i, s ?? 'default');
 await add(sideTabId, { kind: 'smart_buttons', objectId: lead.id, title: 'Related lists', settings: { style: 'links' } });
-console.log('Components page ready: /app/a/crm/' + routeId + '?record=1');
+console.log('Components page ready: /a/crm/' + routeId + '?record=1');

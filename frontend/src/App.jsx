@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { GuestOnly, RequireAuth, RequireOnboarding, RequireRole } from './auth/guards.jsx';
 import { PageSpinner } from './components/ui/Spinner.jsx';
 import { AppLayout } from './layouts/AppLayout.jsx';
@@ -37,6 +37,12 @@ const DeploymentsPages = page(() => import('./pages/deployments/DeploymentsRoute
 const UserDetailsPage = page(() => import('./pages/setup/UserDetailsPage.jsx'));
 const SetupHome = lazy(() => import('./pages/setup/SetupLayout.jsx').then((m) => ({ default: m.SetupHome })));
 
+/** Old bookmarks: /app/members → /members (the product used to live under /app). */
+function LegacyAppRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={`${pathname.replace(/^\/app/, '') || '/'}${search}${hash}`} replace />;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<PageSpinner />}>
@@ -58,7 +64,7 @@ export default function App() {
         <Route element={<RequireAuth />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route element={<RequireOnboarding />}>
-            <Route path="/app" element={<AppLayout />}>
+            <Route path="/" element={<AppLayout />}>
               <Route index element={<HomePage />} />
               <Route path="design" element={<DesignListPage />} />
               <Route path="design/:projectId" element={<DesignEditorPage />} />
@@ -87,7 +93,9 @@ export default function App() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/app" replace />} />
+        <Route path="/app/*" element={<LegacyAppRedirect />} />
+        <Route path="/app" element={<LegacyAppRedirect />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
   );

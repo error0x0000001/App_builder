@@ -22,7 +22,7 @@ export function ForwardDialog({ message, fromConversationId, onClose }) {
     try {
       await chatApi.send(conversation.id, { forwardOf: { conversationId: fromConversationId, messageId: message.id } });
       onClose();
-      navigate(`/app/chat/${conversation.id}`);
+      navigate(`/chat/${conversation.id}`);
     } catch (e) { setError(e.message); }
   };
 

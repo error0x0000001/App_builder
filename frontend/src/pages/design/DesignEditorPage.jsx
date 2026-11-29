@@ -12,7 +12,7 @@ import { Properties } from './Properties.jsx';
 import { DesignStore, usePreview } from './store.js';
 import { PageSwitcher, Toolbar } from './Toolbar.jsx';
 
-/** /app/design/:projectId — the editor. The store lives outside React; this page only wires the panels to it. */
+/** /design/:projectId — the editor. The store lives outside React; this page only wires the panels to it. */
 export default function DesignEditorPage() {
   const { projectId } = useParams();
   const meta = useQuery({ queryKey: ['design-meta'], queryFn: designApi.meta, staleTime: Infinity });

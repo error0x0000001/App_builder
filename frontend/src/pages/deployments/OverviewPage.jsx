@@ -20,7 +20,7 @@ function NewProjectDialog({ open, onClose }) {
   const queryClient = useQueryClient(); const navigate = useNavigate();
   const { form, submit, formError } = useAppForm({
     schema: projectBodySchema, defaultValues: { name: '', description: '' },
-    onSubmit: async (values) => { const { project } = await deploymentsApi.addProject(values); await queryClient.invalidateQueries({ queryKey: ['deployments'] }); onClose(); navigate(`/app/deployments/p/${project.id}`); },
+    onSubmit: async (values) => { const { project } = await deploymentsApi.addProject(values); await queryClient.invalidateQueries({ queryKey: ['deployments'] }); onClose(); navigate(`/deployments/p/${project.id}`); },
   });
   return (
     <Dialog open={open} onClose={onClose} label="New project" className="max-w-md">
@@ -41,7 +41,7 @@ const DOTS = { done: 'bg-success', running: 'bg-warning', error: 'bg-danger', st
 function ProjectCard({ p }) {
   const color = hueFor(p.name);
   return (
-    <Link to={`/app/deployments/p/${p.id}`} className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
+    <Link to={`/deployments/p/${p.id}`} className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
       <div style={tint(color, 18)} className="flex items-center gap-3 px-4 py-3">
         <span style={{ '--c': `var(--fi-${color})` }} className="grid size-10 place-items-center rounded-lg bg-surface text-(--c) ring-1 ring-line"><Icon name="package" className="size-5" /></span>
         <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-ink">{p.name}</h3><p className="text-xs text-muted">{p.environments} environment{p.environments === 1 ? '' : 's'}</p></div>
@@ -62,9 +62,9 @@ const POPULAR = ['ghost', 'plausible', 'n8n', 'umami', 'uptime-kuma', 'minio', '
 
 function QuickStart({ data }) {
   const steps = [
-    [data.servers.length > 0, 'Connect a server', 'Add a machine over SSH; Quelli installs Docker and HTTPS.', '/app/deployments/servers', 'server', 'purple'],
+    [data.servers.length > 0, 'Connect a server', 'Add a machine over SSH; Quelli installs Docker and HTTPS.', '/deployments/servers', 'server', 'purple'],
     [data.projects.length > 0, 'Create a project', 'A project groups the services of one product.', null, 'package', 'blue'],
-    [data.projects.some((p) => p.services > 0), 'Deploy something', 'An image, a Git repository, a database or a template.', '/app/deployments/templates', 'rocket', 'orange'],
+    [data.projects.some((p) => p.services > 0), 'Deploy something', 'An image, a Git repository, a database or a template.', '/deployments/templates', 'rocket', 'orange'],
   ];
   if (steps.every(([done]) => done)) return null;
   return (
@@ -87,10 +87,10 @@ function PopularTemplates() {
   const list = POPULAR.map((id) => (query.data?.templates ?? []).find((t) => t.id === id)).filter(Boolean);
   if (!list.length) return null;
   return (
-    <Panel icon="grid" color="indigo" title="Popular templates" description="One click each" action={<Link to="/app/deployments/templates" className="text-xs font-semibold text-link hover:underline">Browse all</Link>}>
+    <Panel icon="grid" color="indigo" title="Popular templates" description="One click each" action={<Link to="/deployments/templates" className="text-xs font-semibold text-link hover:underline">Browse all</Link>}>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {list.map((t) => (
-          <li key={t.id}><Link to={`/app/deployments/templates?q=${encodeURIComponent(t.name)}`} className="flex flex-col items-center gap-2 rounded-lg border border-line p-3 text-center transition-colors hover:border-line-strong hover:bg-surface-2"><TemplateLogo template={t} /><span className="w-full truncate text-xs font-medium text-ink">{t.name}</span></Link></li>
+          <li key={t.id}><Link to={`/deployments/templates?q=${encodeURIComponent(t.name)}`} className="flex flex-col items-center gap-2 rounded-lg border border-line p-3 text-center transition-colors hover:border-line-strong hover:bg-surface-2"><TemplateLogo template={t} /><span className="w-full truncate text-xs font-medium text-ink">{t.name}</span></Link></li>
         ))}
       </ul>
     </Panel>
@@ -111,7 +111,7 @@ export default function OverviewPage() {
     <div className="space-y-4">
       <Hero icon="rocket" color="brand" title="Deployments" subtitle="Run apps, databases and one-click templates on your own servers."
         actions={<>
-          <Button as={Link} to="/app/deployments/templates" size="sm" variant="neutral"><Icon name="grid" className="size-4" />Templates</Button>
+          <Button as={Link} to="/deployments/templates" size="sm" variant="neutral"><Icon name="grid" className="size-4" />Templates</Button>
           {can('manager') && <Button size="sm" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New project</Button>}
         </>}>
         <KpiStrip>
@@ -130,7 +130,7 @@ export default function OverviewPage() {
               <div style={tint('orange', 10)} className="flex flex-wrap items-center gap-4 rounded-xl border border-line p-4">
                 <FeaturedIcon icon="server" color="orange" size="lg" />
                 <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-ink">Connect your first server</h2><p className="text-sm text-muted">Deployments run on machines you own. Add one over SSH and Quelli sets up Docker and HTTPS on it.</p></div>
-                <Button as={Link} to="/app/deployments/servers" size="sm">Add a server</Button>
+                <Button as={Link} to="/deployments/servers" size="sm">Add a server</Button>
               </div>
             )}
             {data.projects.length === 0 ? (
@@ -142,14 +142,14 @@ export default function OverviewPage() {
             <PopularTemplates />
           </div>
           <div className="space-y-4">
-            <Panel icon="server" color="purple" title="Servers" action={can('manager') && <Link to="/app/deployments/servers" className="text-xs font-semibold text-link hover:underline">Manage</Link>} bodyClassName="p-0">
+            <Panel icon="server" color="purple" title="Servers" action={can('manager') && <Link to="/deployments/servers" className="text-xs font-semibold text-link hover:underline">Manage</Link>} bodyClassName="p-0">
               {data.servers.length === 0 ? <p className="p-4 text-sm text-muted">No servers yet.</p> : (
                 <ul className="divide-y divide-line">{data.servers.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 px-4 py-2.5 text-sm"><span className={`size-2.5 rounded-full ${s.status === 'ready' ? 'bg-success' : s.status === 'error' ? 'bg-danger' : 'bg-warning'}`} /><span className="min-w-0 flex-1 truncate font-medium text-ink">{s.name}</span><span className="text-xs text-muted">{s.services} svc</span></li>
                 ))}</ul>
               )}
             </Panel>
-            <Panel icon="activity" color="teal" title="Recent activity" action={<Link to="/app/deployments/queue" className="text-xs font-semibold text-link hover:underline">All</Link>} bodyClassName="p-0">
+            <Panel icon="activity" color="teal" title="Recent activity" action={<Link to="/deployments/queue" className="text-xs font-semibold text-link hover:underline">All</Link>} bodyClassName="p-0">
               {data.recent.length === 0 ? <p className="p-4 text-sm text-muted">Nothing deployed yet.</p> : (
                 <ul className="divide-y divide-line">{data.recent.slice(0, 8).map((d) => (
                   <li key={d.id} className="px-4 py-2.5 text-sm">

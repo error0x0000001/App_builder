@@ -13,7 +13,7 @@ export function LoginAsButton({ userId }) {
   if (userId === user.id) return null;
   const go = async () => {
     setBusy(true); setError(null);
-    try { await startImpersonation(activeTenant.id, userId); navigate('/app'); } catch (e) { setError(e.message); setBusy(false); }
+    try { await startImpersonation(activeTenant.id, userId); navigate('/'); } catch (e) { setError(e.message); setBusy(false); }
   };
   return (
     <div className="space-y-2">

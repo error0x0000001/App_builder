@@ -62,7 +62,7 @@ export class SearchService {
       select u.id, u.first_name, u.last_name, u.email, m.role from memberships m join users u on u.id = m.user_id
       where m.tenant_id = ${ctx.tenantId} and lower(u.first_name || ' ' || u.last_name || ' ' || u.email) like ${`%${escapeLike(query.toLowerCase())}%`}
       limit ${limit}`);
-    return rows.map((r) => ({ id: r.id, kind: 'person', title: `${r.first_name} ${r.last_name}`, subtitle: r.email, tag: r.role, to: '/app/members' }));
+    return rows.map((r) => ({ id: r.id, kind: 'person', title: `${r.first_name} ${r.last_name}`, subtitle: r.email, tag: r.role, to: '/members' }));
   }
 
   /** Setup pages and individual settings (the registry), plus the organisation's real configuration: profiles, permission sets and roles. */
@@ -75,7 +75,7 @@ export class SearchService {
         union all select id, name, 'object-settings', 'Permission set' from permission_sets where tenant_id = ${ctx.tenantId} and lower(name) like ${pattern}
         union all select id, name, 'roles', 'Role' from hierarchy_roles where tenant_id = ${ctx.tenantId} and lower(name) like ${pattern}
       ) c limit ${limit}`);
-    const config = rows.map((r) => ({ id: r.id, kind: 'config', title: r.name, subtitle: r.kind, tag: 'Configuration', to: `/app/setup/${r.page}?q=${encodeURIComponent(r.name)}` }));
+    const config = rows.map((r) => ({ id: r.id, kind: 'config', title: r.name, subtitle: r.kind, tag: 'Configuration', to: `/setup/${r.page}?q=${encodeURIComponent(r.name)}` }));
     return [...staticHits, ...config].slice(0, limit * 2);
   }
 
@@ -83,8 +83,8 @@ export class SearchService {
   async #documents(ctx, query, limit) {
     const { files, folders } = await this.drive.search(ctx, query, limit);
     return [
-      ...folders.map((f) => ({ id: f.id, kind: 'folder', title: f.name, subtitle: '', tag: 'Folder', to: `/app/documents?folder=${f.id}` })),
-      ...files.map((f) => ({ id: f.id, kind: 'file', title: f.name, subtitle: f.folderName ?? '', tag: FILE_KIND_LABELS[f.kind], to: `/app/documents?folder=${f.folderId}&file=${f.id}` })),
+      ...folders.map((f) => ({ id: f.id, kind: 'folder', title: f.name, subtitle: '', tag: 'Folder', to: `/documents?folder=${f.id}` })),
+      ...files.map((f) => ({ id: f.id, kind: 'file', title: f.name, subtitle: f.folderName ?? '', tag: FILE_KIND_LABELS[f.kind], to: `/documents?folder=${f.folderId}&file=${f.id}` })),
     ].slice(0, limit * 2);
   }
 }

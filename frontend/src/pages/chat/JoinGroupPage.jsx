@@ -14,7 +14,7 @@ export default function JoinGroupPage() {
   useEffect(() => {
     let cancelled = false;
     chatApi.join(code)
-      .then(async (data) => { await qc.invalidateQueries({ queryKey: ['chat'] }); if (!cancelled) navigate(`/app/chat/${data.conversation.id}`, { replace: true }); })
+      .then(async (data) => { await qc.invalidateQueries({ queryKey: ['chat'] }); if (!cancelled) navigate(`/chat/${data.conversation.id}`, { replace: true }); })
       .catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [code, navigate, qc]);

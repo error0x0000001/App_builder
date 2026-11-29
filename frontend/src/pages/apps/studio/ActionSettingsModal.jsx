@@ -79,7 +79,7 @@ export function ActionSettingsModal({ block, action, onClose }) {
         </Section>
         {a.kind === 'link' && (
           <Section title="Link" hint="Use {{id}} for the record the button is on.">
-            <Input label="Address" placeholder="https://example.com/orders/{{id}}  or  /app/…" value={a.linkUrl ?? ''} onChange={(e) => set({ linkUrl: e.target.value })} />
+            <Input label="Address" placeholder="https://example.com/orders/{{id}}  or  /…" value={a.linkUrl ?? ''} onChange={(e) => set({ linkUrl: e.target.value })} />
             <Switch label="Open in a new window" checked={Boolean(a.linkNewWindow)} onChange={(e) => set({ linkNewWindow: e.target.checked })} />
           </Section>
         )}
@@ -93,7 +93,7 @@ export function ActionSettingsModal({ block, action, onClose }) {
             <Select label="Message closes" options={[{ value: 'auto', label: 'By itself' }, { value: 'manual', label: 'When clicked' }]} value={a.afterClose ?? 'auto'} onChange={(v) => set({ afterClose: v })} />
             <Select label="Then" options={[{ value: 'stay', label: 'Stay here' }, { value: 'previous', label: 'Return to the previous popup or page' }, { value: 'redirect', label: 'Redirect to…' }]} value={a.afterThen ?? 'stay'} onChange={(v) => set({ afterThen: v })} />
           </div>
-          {a.afterThen === 'redirect' && <Input label="Address" placeholder="/app/a/sales/…  or  https://…" value={a.afterLink ?? ''} onChange={(e) => set({ afterLink: e.target.value })} />}
+          {a.afterThen === 'redirect' && <Input label="Address" placeholder="/a/sales/…  or  https://…" value={a.afterLink ?? ''} onChange={(e) => set({ afterLink: e.target.value })} />}
         </Section>
         <Section title="Linkage rules" hint="Hide or disable the button for records that match. The server enforces it too.">
           {rules.map((r, i) => (

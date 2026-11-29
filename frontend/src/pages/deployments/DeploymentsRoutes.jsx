@@ -18,10 +18,10 @@ import TemplatesPage from './TemplatesPage.jsx';
 import CredentialsPage from './CredentialsPage.jsx';
 import { LevelContext } from './parts.jsx';
 
-/** /app/deployments/* — only exists when this install runs the Deployments app (DEPLOYMENTS_ENABLED). */
+/** /deployments/* — only exists when this install runs the Deployments app (DEPLOYMENTS_ENABLED). */
 export default function DeploymentsRoutes() {
   const { activeTenant } = useAuth();
-  if (!activeTenant?.features?.deployments) return <Navigate to="/app" replace />;
+  if (!activeTenant?.features?.deployments) return <Navigate to="/" replace />;
   const me = useQuery({ queryKey: ['deployments', 'me'], queryFn: deploymentsApi.me, retry: false });
   if (me.isPending) return <div className="grid place-items-center py-16 text-muted"><Spinner className="size-6" /></div>;
   if (me.isError) return <div className="grid place-items-center gap-3 py-20 text-center"><FeaturedIcon icon="lock" color="warning" size="xl" /><div><p className="text-base font-semibold text-ink">You don’t have access to Deployments</p><p className="text-sm text-muted">Ask an organisation admin to give you access.</p></div></div>;
@@ -34,14 +34,14 @@ export default function DeploymentsRoutes() {
       <Route path="queue" element={<QueuePage />} />
       <Route path="monitoring" element={<MonitoringPage />} />
       <Route path="schedules" element={<SchedulesPage />} />
-      <Route path="docker" element={manager ? <DockerPage /> : <Navigate to="/app/deployments" replace />} />
-      <Route path="audit" element={manager ? <AuditPage /> : <Navigate to="/app/deployments" replace />} />
+      <Route path="docker" element={manager ? <DockerPage /> : <Navigate to="/deployments" replace />} />
+      <Route path="audit" element={manager ? <AuditPage /> : <Navigate to="/deployments" replace />} />
       <Route path="templates" element={<TemplatesPage />} />
-      <Route path="credentials" element={me.data.level === 'manager' ? <CredentialsPage /> : <Navigate to="/app/deployments" replace />} />
-      <Route path="servers" element={me.data.level === 'manager' ? <ServersPage /> : <Navigate to="/app/deployments" replace />} />
+      <Route path="credentials" element={me.data.level === 'manager' ? <CredentialsPage /> : <Navigate to="/deployments" replace />} />
+      <Route path="servers" element={me.data.level === 'manager' ? <ServersPage /> : <Navigate to="/deployments" replace />} />
       <Route path="p/:projectId" element={<ProjectPage />} />
       <Route path="s/:serviceId/*" element={<ServicePage />} />
-      <Route path="*" element={<Navigate to="/app/deployments" replace />} />
+      <Route path="*" element={<Navigate to="/deployments" replace />} />
     </Routes>
     </LevelContext.Provider>
   );

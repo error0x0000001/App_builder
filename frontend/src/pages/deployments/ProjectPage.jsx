@@ -122,12 +122,12 @@ export default function ProjectPage() {
   const tabs = project.environments.map((e) => ({ id: e.id, label: e.name }));
   return (
     <div className="space-y-4">
-      <PageToolbar meta={<Link to="/app/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>}>
+      <PageToolbar meta={<Link to="/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>}>
         {can('manager') && <Button size="sm" variant="neutral" onClick={() => setConfirm({ type: 'project' })}><Icon name="trash" className="size-4" />Delete project</Button>}
       </PageToolbar>
       <Hero icon="package" color={hueFor(project.name)} title={project.name} subtitle={project.description || 'No description'}
         actions={<>
-          {can('manager') && <Button as={Link} to={`/app/deployments/templates?env=${env.id}`} size="sm" variant="neutral"><Icon name="grid" className="size-4" />From template</Button>}
+          {can('manager') && <Button as={Link} to={`/deployments/templates?env=${env.id}`} size="sm" variant="neutral"><Icon name="grid" className="size-4" />From template</Button>}
           {can('manager') && <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-4" />New service</Button>}
         </>}>
         <KpiStrip><Kpi icon="cube" color="blue" label={`Services in ${env.name}`} value={env.services.length} /><Kpi icon="check-circle" color="success" label="Running" value={env.services.filter((x) => x.status === 'done').length} /><Kpi icon="alert" color={env.services.some((x) => x.status === 'error') ? 'error' : 'gray'} label="Failing" value={env.services.filter((x) => x.status === 'error').length} /><Kpi icon="layers" color="purple" label="Environments" value={project.environments.length} /></KpiStrip>
@@ -145,7 +145,7 @@ export default function ProjectPage() {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {env.services.map((s) => (
             <li key={s.id}>
-              <Link to={`/app/deployments/s/${s.id}`} className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:border-line-strong">
+              <Link to={`/deployments/s/${s.id}`} className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 transition-colors hover:border-line-strong">
                 <div className="flex items-start justify-between gap-3"><KindTile kind={s.kind} /><StatusBadge status={s.status} /></div>
                 <h3 className="mt-4 flex items-center gap-2 truncate text-base font-semibold text-ink">{s.name}{s.previewBranch && <Badge tone="accent">Preview</Badge>}</h3>
                 <p className="mt-0.5 truncate font-mono text-xs text-muted">{s.appName}</p>
@@ -156,7 +156,7 @@ export default function ProjectPage() {
           ))}
         </ul>
       )}
-      {adding && <NewServiceSheet environment={env} servers={servers.data?.servers ?? []} onClose={() => setAdding(false)} onCreated={(s) => { refresh(); navigate(`/app/deployments/s/${s.id}`); }} />}
+      {adding && <NewServiceSheet environment={env} servers={servers.data?.servers ?? []} onClose={() => setAdding(false)} onCreated={(s) => { refresh(); navigate(`/deployments/s/${s.id}`); }} />}
       {shared && <SharedEnvSheet environment={env} onClose={() => setShared(false)} />}
       <Dialog open={newEnv} onClose={() => setNewEnv(false)} label="New environment" className="max-w-sm">
         <form className="space-y-4 p-5" onSubmit={async (e) => { e.preventDefault(); if (!envName.trim()) return; try { const { environment } = await deploymentsApi.addEnvironment(projectId, envName.trim()); await refresh(); setEnvId(environment.id); setNewEnv(false); setEnvName(''); } catch (err) { setError(err.message); setNewEnv(false); } }}>
@@ -166,7 +166,7 @@ export default function ProjectPage() {
         </form>
       </Dialog>
       <ConfirmDialog open={Boolean(confirm)} danger confirmLabel="Delete" title={confirm?.type === 'project' ? `Delete ${project.name}?` : `Delete ${confirm?.env?.name}?`} description={confirm?.type === 'project' ? 'The project must have no services left.' : 'The environment must have no services.'}
-        onConfirm={async () => { try { if (confirm.type === 'project') { await deploymentsApi.deleteProject(projectId); await refresh(); navigate('/app/deployments'); } else { await deploymentsApi.deleteEnvironment(confirm.env.id); setEnvId(null); await refresh(); } } catch (e) { setError(e.message); } }} onClose={() => setConfirm(null)} />
+        onConfirm={async () => { try { if (confirm.type === 'project') { await deploymentsApi.deleteProject(projectId); await refresh(); navigate('/deployments'); } else { await deploymentsApi.deleteEnvironment(confirm.env.id); setEnvId(null); await refresh(); } } catch (e) { setError(e.message); } }} onClose={() => setConfirm(null)} />
     </div>
   );
 }

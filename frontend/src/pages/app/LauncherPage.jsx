@@ -84,15 +84,15 @@ export default function LauncherPage() {
   const [creating, setCreating] = useState(false);
   const admin = ['owner', 'admin'].includes(activeTenant?.role);
   const system = [
-    ...NAV.main.filter((i) => i.to !== '/app').map((i) => ({ to: i.to, icon: i.icon, label: i.label, item: i })),
+    ...NAV.main.filter((i) => i.to !== '/').map((i) => ({ to: i.to, icon: i.icon, label: i.label, item: i })),
     ...NAV.groups.map((g) => ({ to: g.items[0].to, icon: g.icon, label: g.label, item: g.items[0] })),
     ...NAV.bottom.map((i) => ({ to: i.to, icon: i.icon, label: i.label, item: i })),
   ].filter((t) => isVisibleTo(t.item, activeTenant));
   const prefetch = (key) => () => qc.prefetchQuery({ queryKey: ['app', key], queryFn: () => appsApi.app(key), staleTime: 60_000 });
-  if (!activeTenant) return <Card className="space-y-3 p-6"><p className="text-sm text-muted">Create an organisation, or ask an administrator to invite you to one.</p><Button as={Link} to="/app/tenants/new">Create an organisation</Button>{tenants.length === 0 && null}</Card>;
+  if (!activeTenant) return <Card className="space-y-3 p-6"><p className="text-sm text-muted">Create an organisation, or ask an administrator to invite you to one.</p><Button as={Link} to="/tenants/new">Create an organisation</Button>{tenants.length === 0 && null}</Card>;
   const myApps = apps.data?.apps ?? [];
   const role = activeTenant.role.charAt(0).toUpperCase() + activeTenant.role.slice(1);
-  const recentItems = recent.map((to) => NAV_ITEMS.find((i) => i.to === to)).filter((i) => i && i.to !== '/app' && isVisibleTo(i, activeTenant)).slice(0, 6);
+  const recentItems = recent.map((to) => NAV_ITEMS.find((i) => i.to === to)).filter((i) => i && i.to !== '/' && isVisibleTo(i, activeTenant)).slice(0, 6);
   const tint = (label) => COLORS[COLORS.indexOf(hueOf(label)) >= 0 ? COLORS.indexOf(hueOf(label)) : 0];
   return (
     <div className="-mx-4 -mt-5 -mb-4">
@@ -117,7 +117,7 @@ export default function LauncherPage() {
                 </button>
               ))}
             </div>
-            <Dome label="Apps you can open" value={apps.isPending ? '…' : myApps.length} to={myApps[0] ? `/app/a/${myApps[0].key}` : undefined} action="View" />
+            <Dome label="Apps you can open" value={apps.isPending ? '…' : myApps.length} to={myApps[0] ? `/a/${myApps[0].key}` : undefined} action="View" />
           </div>
         </div>
       </section>
@@ -127,7 +127,7 @@ export default function LauncherPage() {
           <Panel icon="grid" title="Your apps">
             {apps.isPending ? <div className="py-6"><Spinner /></div> : (
               <div className="grid gap-3 sm:grid-cols-2">
-                {myApps.map((a) => <Tile key={a.id} to={`/app/a/${a.key}`} icon={a.icon} color={a.color} label={a.label} description={a.description || 'Custom app'} onHover={prefetch(a.key)} />)}
+                {myApps.map((a) => <Tile key={a.id} to={`/a/${a.key}`} icon={a.icon} color={a.color} label={a.label} description={a.description || 'Custom app'} onHover={prefetch(a.key)} />)}
                 {admin && meta.data && (
                   <button type="button" onClick={() => setCreating(true)} className="flex min-h-[4.5rem] items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong p-3 text-sm font-semibold text-muted outline-none transition-colors hover:border-accent hover:text-link focus-visible:ring-4 focus-visible:ring-ring">
                     <span className="grid size-8 place-items-center rounded-full border border-line-strong"><Icon name="plus" className="size-4" /></span>New app
@@ -154,7 +154,7 @@ export default function LauncherPage() {
           <Panel icon="zap" title="Quick actions">
             <div className="flex flex-col gap-2">
               <Button type="button" variant="neutral" className="justify-start" onClick={search.show}><Icon name="search" className="size-4" />Search everything <kbd className="ml-auto rounded border border-line px-1.5 text-xs text-muted">⌘K</kbd></Button>
-              {NAV_ITEMS.some((i) => i.to === '/app/chat') && <Button as={Link} to="/app/chat" variant="neutral" className="justify-start"><Icon name="chat" className="size-4" />Open chat</Button>}
+              {NAV_ITEMS.some((i) => i.to === '/chat') && <Button as={Link} to="/chat" variant="neutral" className="justify-start"><Icon name="chat" className="size-4" />Open chat</Button>}
               {admin && meta.data && <Button type="button" variant="neutral" className="justify-start" onClick={() => setCreating(true)}><Icon name="plus" className="size-4" />New app</Button>}
             </div>
           </Panel>

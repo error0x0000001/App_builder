@@ -50,7 +50,7 @@ export default function OnboardingPage() {
   const { user, activeTenant } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
-  const launch = () => navigate('/app', { replace: true });
+  const launch = () => navigate('/', { replace: true });
 
   if (!activeTenant) { launch(); return null; }
   return (

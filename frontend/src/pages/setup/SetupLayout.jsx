@@ -7,7 +7,7 @@ import { SetupTree } from './SetupTree.jsx';
 /** Setup area: tree on the left, the selected page on the right. On phones the tree is its own screen. */
 export default function SetupLayout() {
   const { pathname } = useLocation();
-  const atRoot = pathname.replace(/\/$/, '') === '/app/setup';
+  const atRoot = pathname.replace(/\/$/, '') === '/setup';
   const navPanel = useNavPanel(); // the sidebar panel already carries the tree
   return (
     <PaneGroup>
@@ -19,7 +19,7 @@ export default function SetupLayout() {
   );
 }
 
-/** /app/setup on desktop opens System Overview; on a phone it shows the tree. */
+/** /setup on desktop opens System Overview; on a phone it shows the tree. */
 export function SetupHome() {
   return window.matchMedia('(min-width: 1024px)').matches ? <Navigate to="system-overview" replace /> : null;
 }

@@ -51,4 +51,4 @@ const page = await call('GET', `/apps/pages/${home.id}`);
 const table = page.layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === tableId);
 const view = table.actions.row.find((a) => a.kind === 'view');
 await call('PATCH', `/apps/actions/${view.id}`, { openMode: 'page', popupRouteId: created.route.id });
-console.log('CRM ready: /app/a/crm  (Salesforce-look details page route', created.route.id + ', Odoo-look', odoo.route.id + ')');
+console.log('CRM ready: /a/crm  (Salesforce-look details page route', created.route.id + ', Odoo-look', odoo.route.id + ')');

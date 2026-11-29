@@ -23,7 +23,7 @@ export default function ChatPage() {
   const [params, setParams] = useSearchParams();
   const info = params.get('info') === '1'; // the contact / group info: always a panel on the right of the conversation
   const setInfo = (next) => setParams((p) => { const q = new URLSearchParams(p); if (typeof next === 'function' ? next(info) : next) q.set('info', '1'); else q.delete('info'); return q; }, { replace: true });
-  const open = (conversationId) => navigate(`/app/chat/${conversationId}`);
+  const open = (conversationId) => navigate(`/chat/${conversationId}`);
 
   useEffect(() => { qc.invalidateQueries({ queryKey: ['chat', 'inbox'] }); }, [qc]); // a fresh inbox whenever the page opens
 
@@ -36,7 +36,7 @@ export default function ChatPage() {
       )}
       <Pane className={cn('flex-1', !id && !listInNav && 'hidden md:block')}>
         {status === 'offline' && <p role="status" className="border-b border-line bg-surface-2 px-4 py-1.5 text-center text-xs font-medium text-muted">Reconnecting… new messages will appear when you are back online.</p>}
-        {id ? <Thread key={id} id={id} onBack={() => navigate('/app/chat')} onInfo={() => setInfo((open) => !open)} /> : (
+        {id ? <Thread key={id} id={id} onBack={() => navigate('/chat')} onInfo={() => setInfo((open) => !open)} /> : (
           <div className="grid h-full place-items-center p-6 text-center">
             <div>
               <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full border border-line bg-surface-2"><Icon name="chat" className="size-7 text-muted" /></div>

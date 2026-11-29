@@ -33,7 +33,7 @@ export default function ServicesPage() {
       </Hero>
       <SearchInput label="Search services" placeholder="Search by name, project or server" value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ('')} className="h-10 max-w-md" />
       {query.isError && <Alert tone="error">{query.error.message}</Alert>}
-      <DataTable columns={columns} rows={rows} loading={query.isPending} empty="No services yet." onRowClick={(s) => navigate(`/app/deployments/s/${s.id}`)} storageKey="dp-services" />
+      <DataTable columns={columns} rows={rows} loading={query.isPending} empty="No services yet." onRowClick={(s) => navigate(`/deployments/s/${s.id}`)} storageKey="dp-services" />
     </div>
   );
 }

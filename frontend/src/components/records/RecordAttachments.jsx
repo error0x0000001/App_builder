@@ -35,7 +35,7 @@ export function RecordAttachments({ object, recordId }) {
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <Icon name="paperclip" className="size-4 text-muted" />
         <h3 className="flex-1 text-sm font-semibold text-ink">Attachments{data ? ` (${data.files.length})` : ''}</h3>
-        {data?.folderId && <Link to={`/app/documents?folder=${data.folderId}`} className="text-xs font-medium text-link hover:underline">Open in Documents</Link>}
+        {data?.folderId && <Link to={`/documents?folder=${data.folderId}`} className="text-xs font-medium text-link hover:underline">Open in Documents</Link>}
         {canUpload && <Button type="button" size="sm" variant="neutral" onClick={picker.open}><Icon name="upload" className="size-4" />Attach</Button>}
       </div>
       <div className="max-h-48 overflow-y-auto">

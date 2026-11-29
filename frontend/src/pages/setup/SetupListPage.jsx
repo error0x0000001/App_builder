@@ -29,7 +29,7 @@ const BAD = /(fatal|fail|error|invalid|denied|locked)/i;
 const tone = (v) => (BAD.test(v) ? 'danger' : GOOD.test(v) ? 'success' : WARN.test(v) ? 'warning' : 'neutral');
 
 // Rows that open their own details page instead of an edit dialog.
-const DETAIL_PAGES = { users: (row) => `/app/setup/users/${row.id}` };
+const DETAIL_PAGES = { users: (row) => `/setup/users/${row.id}` };
 
 const dash = <span className="text-muted">—</span>;
 const PERSON = /(^|_)(created_by|modified_by|updated_by|owner|assigned_to|user|monitored_user|manager|requester)$/i;
@@ -62,7 +62,7 @@ function userColumns({ addons, navigate }) {
       <DropdownMenu>
         <DropdownMenuTrigger>{(props) => <button type="button" aria-label={`Actions for ${r.full_name}`} {...props} onClick={(e) => { e.stopPropagation(); props.onClick?.(e); }} className="grid size-8 place-items-center rounded-lg text-muted outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"><Icon name="more-horizontal" className="size-5" /></button>}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem icon="user" onSelect={() => navigate(`/app/setup/users/${r.id}`)}>View details</DropdownMenuItem>
+          <DropdownMenuItem icon="user" onSelect={() => navigate(`/setup/users/${r.id}`)}>View details</DropdownMenuItem>
           <DropdownMenuItem icon="copy" onSelect={() => navigator.clipboard?.writeText(r.email).catch(() => {})}>Copy email</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

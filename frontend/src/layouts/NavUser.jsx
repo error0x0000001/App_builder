@@ -31,8 +31,8 @@ function UserMenuContent({ side, align, className }) {
       ))}
       <DropdownMenuSeparator />
       {activeTenant?.role === 'owner' && <DropdownMenuItem icon="sliders" onSelect={showCustomize}>Customize</DropdownMenuItem>}
-      <DropdownMenuItem icon="user" onSelect={() => navigate('/app/profile')}>Profile</DropdownMenuItem>
-      <DropdownMenuItem icon="shield" onSelect={() => navigate('/app/security')}>Security</DropdownMenuItem>
+      <DropdownMenuItem icon="user" onSelect={() => navigate('/profile')}>Profile</DropdownMenuItem>
+      <DropdownMenuItem icon="shield" onSelect={() => navigate('/security')}>Security</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem icon="log-out" onSelect={signOut}>Log out</DropdownMenuItem>
     </DropdownMenuContent>

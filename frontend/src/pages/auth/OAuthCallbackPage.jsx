@@ -6,5 +6,5 @@ import { PageSpinner } from '../../components/ui/Spinner.jsx';
 export default function OAuthCallbackPage() {
   const { status } = useAuth();
   if (status === 'loading') return <PageSpinner />;
-  return <Navigate to={status === 'authenticated' ? '/app' : '/login?error=oauth'} replace />;
+  return <Navigate to={status === 'authenticated' ? '/' : '/login?error=oauth'} replace />;
 }

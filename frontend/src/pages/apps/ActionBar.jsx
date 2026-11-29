@@ -50,7 +50,7 @@ export function ActionBar({ actions, size = 'sm', className, recordId = null, bl
       setBusy(a.id);
       try { routeId = (await appsApi.ensurePopup(a.id)).routeId; await qc.invalidateQueries({ queryKey: ['page'] }); await qc.invalidateQueries({ queryKey: ['app'] }); } catch (e) { setError(e.message); return; } finally { setBusy(null); }
     }
-    if (a.openMode === 'page' && routeId && appKey) { navigate(`/app/a/${appKey}/${routeId}${recordId ? `?record=${encodeURIComponent(recordId)}` : ''}`); return; }
+    if (a.openMode === 'page' && routeId && appKey) { navigate(`/a/${appKey}/${routeId}${recordId ? `?record=${encodeURIComponent(recordId)}` : ''}`); return; }
     setOpen({ ...a, routeId });
   };
   const click = (a) => { if (a.confirmEnabled && a.kind !== 'delete') return setConfirm(a); return run(a); }; // NocoBase's secondary confirmation, on any button

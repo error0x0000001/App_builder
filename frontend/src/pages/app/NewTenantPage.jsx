@@ -16,7 +16,7 @@ export default function NewTenantPage() {
     onSubmit: async (values) => {
       const { tenant } = await tenantsApi.create(values);
       await switchTenant(tenant.id); // RequireOnboarding then routes the new owner through setup
-      navigate('/app');
+      navigate('/');
     },
   });
   return (

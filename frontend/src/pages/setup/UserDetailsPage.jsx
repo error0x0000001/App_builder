@@ -153,7 +153,7 @@ function SessionsCard({ user, sessions, onChanged }) {
 /** Untitled UI "activity feed – connected": avatar column with a dotted line between entries. */
 function ChangesCard({ user, changes }) {
   return (
-    <Section title="Setup changes" description={`Latest edits by ${user.firstName} in Setup.`} action={<Link to="/app/setup/view-setup-audit-trail" className="text-sm font-semibold text-link hover:underline">Audit trail</Link>}>
+    <Section title="Setup changes" description={`Latest edits by ${user.firstName} in Setup.`} action={<Link to="/setup/view-setup-audit-trail" className="text-sm font-semibold text-link hover:underline">Audit trail</Link>}>
       {changes.length === 0 ? <p className="py-4 text-center text-sm text-muted">No changes yet.</p> : (
         <ul>
           {changes.map((c, i) => (
@@ -186,7 +186,7 @@ export default function UserDetailsPage() {
   const { user, sessions, logins, changes, permissionSets } = query.data;
   const hue = hueOf(user.name);
   const isMe = user.id === me.id;
-  const remove = async () => { await setupApi.deleteRecords('users', [user.id]); await invalidateSetupData(queryClient); navigate('/app/setup/users'); };
+  const remove = async () => { await setupApi.deleteRecords('users', [user.id]); await invalidateSetupData(queryClient); navigate('/setup/users'); };
 
   return (
     <div className="space-y-5">
@@ -236,4 +236,4 @@ export default function UserDetailsPage() {
   );
 }
 
-const BackLink = () => <Link to="/app/setup/users" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Users</Link>;
+const BackLink = () => <Link to="/setup/users" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Users</Link>;

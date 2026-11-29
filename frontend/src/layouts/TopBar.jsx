@@ -85,8 +85,8 @@ export function TopBar() {
   const { variant } = useSidebar();
   const entries = useEntries();
   const { pathname } = useLocation();
-  // The launcher (/app) is where you pick an app, so no section is "current" yet: just the mark and the account.
-  const launcher = pathname === '/app' || pathname === '/app/';
+  // The launcher (/) is where you pick an app, so no section is "current" yet: just the mark and the account.
+  const launcher = pathname === '/';
   return (
     <header className={cn('shrink-0', variant === 'flat' ? 'border-b border-sidebar-line bg-sidebar px-2' : variant === 'floating' ? 'p-2' : 'p-2 pb-0')}>
       <div className={cn('flex h-12 items-center gap-2 px-2 text-sidebar-ink', variant !== 'flat' && 'rounded-xl', variant === 'floating' && 'border border-sidebar-line bg-sidebar')}>

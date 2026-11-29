@@ -256,14 +256,14 @@ describe('notification channels (Slack, Teams, Discord, webhook)', () => {
     await connect(client, 'discord', '/d2', ['approvals']);
     const queued = [];
     const notifier = new ChannelNotifier({ boss: { send: async (q, payload) => queued.push(payload) }, integrations: server.container.integrations });
-    await notifier.post(ws, { kind: 'cases', title: 'New case: Printer', text: 'A case was created.', link: 'http://localhost:5173/app/o/Case?open=1' });
+    await notifier.post(ws, { kind: 'cases', title: 'New case: Printer', text: 'A case was created.', link: 'http://localhost:5173/o/Case?open=1' });
     assert.deepEqual(queued.map((j) => j.provider), ['slack']);
     await notifier.post(ws, { kind: 'tasks', title: 'x', text: 'y' });
     assert.equal(queued.length, 1, 'nobody asked for tasks');
     hook.received.length = 0;
     await createNotifyJob(server.container.integrations, { allowPrivate: true })({ data: queued[0] });
     const got = hook.received.find((r) => r.path === '/s2');
-    assert.match(JSON.parse(got.body).text, /\*New case: Printer\*\nA case was created\.\n<http:\/\/localhost:5173\/app\/o\/Case\?open=1\|Open in Quelli>/);
+    assert.match(JSON.parse(got.body).text, /\*New case: Printer\*\nA case was created\.\n<http:\/\/localhost:5173\/o\/Case\?open=1\|Open in Quelli>/);
     await client.post(`${I}/slack/enabled`, { enabled: false });
     hook.received.length = 0;
     await new Promise((r) => setTimeout(r, 5100));

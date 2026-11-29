@@ -11,7 +11,7 @@ import { Logo } from '../ui/Logo.jsx';
 function TenantMenuContent({ side, align, className }) {
   const { tenants, activeTenant, switchTenant, workspaces, activeWorkspace, switchWorkspace } = useAuth();
   const navigate = useNavigate();
-  const select = async (id) => { await switchTenant(id); navigate('/app'); };
+  const select = async (id) => { await switchTenant(id); navigate('/'); };
   return (
     <DropdownMenuContent side={side} align={align} className={className}>
       <DropdownMenuLabel>Organisation — {activeTenant?.name ?? 'none selected'}</DropdownMenuLabel>
@@ -36,7 +36,7 @@ function TenantMenuContent({ side, align, className }) {
         </>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => navigate('/app/tenants/new')} className="gap-2 p-2">
+      <DropdownMenuItem onSelect={() => navigate('/tenants/new')} className="gap-2 p-2">
         <span className="grid size-6 place-items-center rounded-md border border-line"><Icon name="plus" className="size-4" /></span>
         <span className="font-medium text-muted">Add organisation</span>
       </DropdownMenuItem>

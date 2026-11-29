@@ -29,7 +29,7 @@ export function Toolbar({ store, onPreview }) {
   const artboard = selection.map((id) => store.elements.get(id)?.artboardId ?? (store.artboards.has(id) ? id : null)).find(Boolean) ?? null;
   return (
     <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
-      <Tooltip content="All designs"><Link to="/app/design" aria-label="All designs" className="grid size-8 place-items-center rounded-lg text-muted outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-ring"><Icon name="chevron-left" className="size-5" /></Link></Tooltip>
+      <Tooltip content="All designs"><Link to="/design" aria-label="All designs" className="grid size-8 place-items-center rounded-lg text-muted outline-none hover:bg-surface-2 hover:text-ink focus-visible:ring-4 focus-visible:ring-ring"><Icon name="chevron-left" className="size-5" /></Link></Tooltip>
       <Input key={project.title} aria-label="Design name" defaultValue={project.title} maxLength={80} className="h-8 w-52 border-transparent bg-transparent font-semibold hover:border-line-strong"
         onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== project.title) store.commit([{ op: 'project.set', set: { title: v } }]); else e.target.value = project.title; }} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
       <span className={cn('text-xs', status.state === 'error' ? 'text-danger' : 'text-muted')} role="status">{status.state === 'saving' ? 'Saving…' : status.state === 'error' ? status.error : 'Saved'}</span>

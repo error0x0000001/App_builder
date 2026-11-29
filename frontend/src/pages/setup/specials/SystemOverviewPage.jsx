@@ -53,12 +53,12 @@ function Dashboard({ o }) {
   return (
     <div className="space-y-4">
       <section aria-label="Key numbers" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Kpi icon="users" color="blue" label="Members" value={kpi.members.value} note={<p className="text-sm text-muted">People in this organisation</p>} to="/app/members" />
+        <Kpi icon="users" color="blue" label="Members" value={kpi.members.value} note={<p className="text-sm text-muted">People in this organisation</p>} to="/members" />
         <Kpi icon="user" color="success" label="Active users" value={kpi['active-users'].value} trend={<TrendBadge value={kpi['active-users'].series.slice(7).reduce((a, b) => a + b, 0)} previous={kpi['active-users'].previous} />} series={kpi['active-users'].series} />
         <Kpi icon="key" color="purple" label="Sign-ins" value={kpi.logins.value} trend={<TrendBadge value={kpi.logins.value} previous={kpi.logins.previous} />} series={kpi.logins.series} />
         <Kpi icon="edit" color="orange" label="Changes" value={kpi.changes.value} trend={<TrendBadge value={kpi.changes.value} previous={kpi.changes.previous} />} series={kpi.changes.series} />
         <Kpi
-          icon="shield" color={healthColor} label="Security" value={health.value} suffix="/ 100" to="/app/setup/health-check"
+          icon="shield" color={healthColor} label="Security" value={health.value} suffix="/ 100" to="/setup/health-check"
           note={(
             <div className="space-y-2">
               <div role="progressbar" aria-valuenow={health.value} aria-valuemin={0} aria-valuemax={100} aria-label="Security health" className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full" style={{ width: `${health.value}%`, background: `var(--${healthColor === 'error' ? 'danger' : healthColor})` }} /></div>
@@ -84,7 +84,7 @@ function Dashboard({ o }) {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Recent changes" description="The latest edits made in Setup" action={<Link to="/app/setup/view-setup-audit-trail" className="text-sm font-semibold text-link hover:underline">View audit trail</Link>} />
+          <CardHeader title="Recent changes" description="The latest edits made in Setup" action={<Link to="/setup/view-setup-audit-trail" className="text-sm font-semibold text-link hover:underline">View audit trail</Link>} />
           {o.recent.length === 0 ? <p className="py-10 text-center text-sm text-muted">No changes have been made yet.</p> : (
             <ul aria-label="Recent Setup changes">
               {o.recent.map((r, i) => (
@@ -96,7 +96,7 @@ function Dashboard({ o }) {
                   <div className="flex min-w-0 flex-1 items-start gap-3 pb-6">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 text-sm"><span className="font-medium text-ink">{r.who.name}</span><time dateTime={r.at} className="text-xs text-muted">{formatRelative(r.at)}</time></p>
-                      <p className="text-sm text-muted">{r.summary} <Link to={`/app/setup/${r.pageKey}`} className="font-medium text-link hover:underline">{r.pageName}</Link></p>
+                      <p className="text-sm text-muted">{r.summary} <Link to={`/setup/${r.pageKey}`} className="font-medium text-link hover:underline">{r.pageName}</Link></p>
                     </div>
                     <Badge tone={ACTION_TONE[String(r.action).toLowerCase()] ?? 'neutral'}>{r.action}</Badge>
                   </div>
@@ -108,7 +108,7 @@ function Dashboard({ o }) {
 
         <div className="space-y-4">
           <Card>
-            <CardHeader title="Needs attention" description="Security settings below the recommended baseline" action={<Link to="/app/setup/health-check" className="text-sm font-semibold text-link hover:underline">Health check</Link>} />
+            <CardHeader title="Needs attention" description="Security settings below the recommended baseline" action={<Link to="/setup/health-check" className="text-sm font-semibold text-link hover:underline">Health check</Link>} />
             {o.attention.length === 0 ? (
               <div className="flex items-center gap-3 rounded-lg bg-success/10 p-3"><FeaturedIcon icon="check-circle" color="success" size="sm" /><p className="text-sm font-medium text-ink">Every security check passes.</p></div>
             ) : (
@@ -117,7 +117,7 @@ function Dashboard({ o }) {
                   <li key={`${a.pageKey}:${a.label}`} className="flex items-start gap-3">
                     <FeaturedIcon icon="alert" color={a.weight === 'high' ? 'error' : 'warning'} size="sm" />
                     <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-ink">{a.label}</p><p className="truncate text-xs text-muted">Now {a.current} · recommended {a.standard}</p></div>
-                    <Link to={`/app/setup/${a.pageKey}`} aria-label={`Open ${a.pageName}`} className="mt-1 text-muted hover:text-ink"><Icon name="chevron-right" className="size-4" /></Link>
+                    <Link to={`/setup/${a.pageKey}`} aria-label={`Open ${a.pageName}`} className="mt-1 text-muted hover:text-ink"><Icon name="chevron-right" className="size-4" /></Link>
                   </li>
                 ))}
               </ul>

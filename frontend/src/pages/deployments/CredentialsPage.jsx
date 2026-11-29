@@ -48,7 +48,7 @@ export default function CredentialsPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['deployments', 'credentials'] });
   return (
     <div className="space-y-4">
-      <PageToolbar meta={<Link to="/app/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>} />
+      <PageToolbar meta={<Link to="/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>} />
       <Hero icon="key" color="pink" title="Git, registry & SSH" subtitle="Logins you save once, encrypted, and pick whenever you create a service or add a server."
         actions={<><Button size="sm" variant="neutral" onClick={() => setGenName('')}><Icon name="key" className="size-4" />Generate SSH key</Button><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-4" />New credential</Button></>}>
         <KpiStrip><Kpi icon="branch" color="purple" label="Git tokens" value={rows.filter((c) => c.kind === 'git').length} /><Kpi icon="package" color="blue" label="Registry logins" value={rows.filter((c) => c.kind === 'registry').length} /><Kpi icon="terminal" color="orange" label="SSH keys" value={rows.filter((c) => c.kind === 'ssh').length} /><Kpi icon="lock" color="success" label="Stored" value="Encrypted" /></KpiStrip>

@@ -15,41 +15,41 @@ import { hasRole } from '@app/shared';
 
 export const NAV = {
   main: [
-    { to: '/app', end: true, icon: 'home', label: 'Home' },
+    { to: '/', end: true, icon: 'home', label: 'Home' },
   ],
   groups: [
-    { label: 'Documents', icon: 'folder', panel: 'documents', defaultOpen: true, items: [{ to: '/app/documents', icon: 'folder', label: 'Documents', bleed: true, panes: true }] },
-    { label: 'Design', icon: 'palette', defaultOpen: true, items: [{ to: '/app/design', icon: 'palette', label: 'Design', prefix: true, bleed: true, panes: true, minRole: 'viewer' }] },
-    { label: 'Chat', icon: 'chat', panel: 'chat', defaultOpen: true, items: [{ to: '/app/chat', icon: 'chat', label: 'Chat', prefix: true, bleed: true, panes: true }] },
+    { label: 'Documents', icon: 'folder', panel: 'documents', defaultOpen: true, items: [{ to: '/documents', icon: 'folder', label: 'Documents', bleed: true, panes: true }] },
+    { label: 'Design', icon: 'palette', defaultOpen: true, items: [{ to: '/design', icon: 'palette', label: 'Design', prefix: true, bleed: true, panes: true, minRole: 'viewer' }] },
+    { label: 'Chat', icon: 'chat', panel: 'chat', defaultOpen: true, items: [{ to: '/chat', icon: 'chat', label: 'Chat', prefix: true, bleed: true, panes: true }] },
     { label: 'Deployments', icon: 'rocket', defaultOpen: true, items: [
-      { to: '/app/deployments', end: true, also: ['/app/deployments/p/', '/app/deployments/s/'], icon: 'rocket', label: 'Projects', feature: 'deployments' },
-      { to: '/app/deployments/templates', icon: 'grid', label: 'Templates', feature: 'deployments' },
-      { to: '/app/deployments/services', icon: 'cube', label: 'Services', feature: 'deployments' },
-      { to: '/app/deployments/queue', icon: 'activity', label: 'Deployments', feature: 'deployments' },
-      { to: '/app/deployments/monitoring', icon: 'cpu', label: 'Monitoring', feature: 'deployments' },
-      { to: '/app/deployments/schedules', icon: 'clock', label: 'Schedules', feature: 'deployments' },
-      { to: '/app/deployments/docker', icon: 'package', label: 'Docker', feature: 'deployments' },
-      { to: '/app/deployments/servers', icon: 'server', label: 'Servers', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
-      { to: '/app/deployments/credentials', icon: 'key', label: 'Git, registry & SSH', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
-      { to: '/app/deployments/audit', icon: 'shield', label: 'Audit log', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
+      { to: '/deployments', end: true, also: ['/deployments/p/', '/deployments/s/'], icon: 'rocket', label: 'Projects', feature: 'deployments' },
+      { to: '/deployments/templates', icon: 'grid', label: 'Templates', feature: 'deployments' },
+      { to: '/deployments/services', icon: 'cube', label: 'Services', feature: 'deployments' },
+      { to: '/deployments/queue', icon: 'activity', label: 'Deployments', feature: 'deployments' },
+      { to: '/deployments/monitoring', icon: 'cpu', label: 'Monitoring', feature: 'deployments' },
+      { to: '/deployments/schedules', icon: 'clock', label: 'Schedules', feature: 'deployments' },
+      { to: '/deployments/docker', icon: 'package', label: 'Docker', feature: 'deployments' },
+      { to: '/deployments/servers', icon: 'server', label: 'Servers', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
+      { to: '/deployments/credentials', icon: 'key', label: 'Git, registry & SSH', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
+      { to: '/deployments/audit', icon: 'shield', label: 'Audit log', feature: 'deployments', parent: { label: 'Deployment settings', icon: 'settings' } },
     ] },
     // Settings is one app: people, spaces, automation, connections and your own account live inside it (they are not separate sections).
     { label: 'Settings', icon: 'settings', defaultOpen: true, items: [
-      { to: '/app/members', icon: 'users', label: 'Members' },
-      { to: '/app/workspaces', icon: 'building', label: 'Workspaces', minRole: 'admin' },
-      { to: '/app/scripts', icon: 'code', label: 'Scripts', minRole: 'admin', bleed: true, panes: true },
-      { to: '/app/integrations', icon: 'layers', label: 'Integrations', minRole: 'admin' },
-      { to: '/app/profile', icon: 'user', label: 'Profile', parent: { label: 'My account', icon: 'user' } },
-      { to: '/app/security', icon: 'shield', label: 'Security', parent: { label: 'My account', icon: 'user' } },
+      { to: '/members', icon: 'users', label: 'Members' },
+      { to: '/workspaces', icon: 'building', label: 'Workspaces', minRole: 'admin' },
+      { to: '/scripts', icon: 'code', label: 'Scripts', minRole: 'admin', bleed: true, panes: true },
+      { to: '/integrations', icon: 'layers', label: 'Integrations', minRole: 'admin' },
+      { to: '/profile', icon: 'user', label: 'Profile', parent: { label: 'My account', icon: 'user' } },
+      { to: '/security', icon: 'shield', label: 'Security', parent: { label: 'My account', icon: 'user' } },
     ] },
   ],
   bottom: [
-    { to: '/app/setup', icon: 'sliders', label: 'Setup', minRole: 'admin', prefix: true, bleed: true, panes: true, panel: 'setup' },
+    { to: '/setup', icon: 'sliders', label: 'Setup', minRole: 'admin', prefix: true, bleed: true, panes: true, panel: 'setup' },
   ],
 };
 
 /** Routes that exist but aren't nav rows. */
-const HIDDEN_PAGES = [{ to: '/app/tenants/new', icon: 'plus', label: 'New organisation' }, { to: '/app/a', icon: 'grid', label: 'App', prefix: true }];
+const HIDDEN_PAGES = [{ to: '/tenants/new', icon: 'plus', label: 'New organisation' }, { to: '/a', icon: 'grid', label: 'App', prefix: true }];
 
 export const NAV_ITEMS = [...NAV.main, ...NAV.groups.flatMap((g) => g.items), ...NAV.bottom];
 

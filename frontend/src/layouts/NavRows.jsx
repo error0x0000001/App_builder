@@ -30,7 +30,7 @@ export const ROW_ACTION = 'grid size-9 shrink-0 place-items-center rounded-lg te
 /** A live count for items that have one (Chat shows its unread messages); otherwise the static `badge` from navigation.js. */
 function useNavBadge(item) {
   const unread = useChatUnread();
-  return item.to === '/app/chat' ? (unread > 0 ? (unread > 99 ? '99+' : unread) : null) : item.badge;
+  return item.to === '/chat' ? (unread > 0 ? (unread > 99 ? '99+' : unread) : null) : item.badge;
 }
 
 function PanelRow({ item }) {

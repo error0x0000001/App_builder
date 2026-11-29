@@ -47,7 +47,7 @@ function DeployDialog({ template, presetEnvironment, onClose }) {
     e.preventDefault(); setBusy(true); setError(null);
     try {
       const { service } = await deploymentsApi.deployTemplate(envId, { templateId: template.id, serverId: serverId || undefined, domain: domain || undefined, name });
-      navigate(`/app/deployments/s/${service.id}`);
+      navigate(`/deployments/s/${service.id}`);
     } catch (err) { setError(err.message); setBusy(false); }
   };
   return (
@@ -109,7 +109,7 @@ export default function TemplatesPage() {
   const manager = can('manager');
   return (
     <div className="space-y-4">
-      <PageToolbar meta={<Link to="/app/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>} />
+      <PageToolbar meta={<Link to="/deployments" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink"><Icon name="chevron-left" className="size-4" />Deployments</Link>} />
       <Hero icon="grid" color="brand" title="Templates" subtitle={all.length ? `${all.length} open-source apps you can run in one click — secrets, domains and files are set up for you.` : 'One-click open-source apps.'}>
         <div className="flex items-center gap-2">
           <SearchInput label="Search templates" placeholder="Search by name, tag or description" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} onClear={() => setQ('')} className="h-10 max-w-md flex-1" />

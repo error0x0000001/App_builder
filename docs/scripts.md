@@ -27,7 +27,7 @@ Globals: `record`, `original`, `changes`, `user`, `params`, `db.find/count/get/c
 Tables: `scripts`, `script_runs`, `block_actions.script_id` (migration 0053).
 
 ## UI
-`/app/scripts` (admin): list, code editor with live syntax check, Trigger tab, Test run, Runs. Studio → block → Buttons → "When clicked" → Runs a script.
+`/scripts` (admin): list, code editor with live syntax check, Trigger tab, Test run, Runs. Studio → block → Buttons → "When clicked" → Runs a script.
 **Buttons do not run scripts.** A click must stay cheap, so buttons run generic server actions instead (set values, next stage, create-or-update by key fields, with `{{user.id}}`, `{{today}}`, `{{this.field}}` variables) and a visibility rule decides when each is available. Custom logic that must run on a save is a before/after trigger on the object.
 
 ## Not built

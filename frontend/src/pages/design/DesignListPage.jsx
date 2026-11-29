@@ -35,7 +35,7 @@ function NewDialog({ onClose, onCreate }) {
   );
 }
 
-/** /app/design — every design of this workspace, newest first. */
+/** /design — every design of this workspace, newest first. */
 export default function DesignListPage() {
   const navigate = useNavigate(); const qc = useQueryClient();
   const [q, setQ] = useState(''); const dq = useDebouncedValue(q); const [creating, setCreating] = useState(false); const [removing, setRemoving] = useState(null);
@@ -64,7 +64,7 @@ export default function DesignListPage() {
           const hue = hueOf(d.title);
           return (
             <li key={d.id} className="group relative overflow-hidden rounded-xl bg-surface ring-1 ring-line transition-shadow hover:shadow-lg">
-              <button type="button" onClick={() => navigate(`/app/design/${d.id}`)} className="block w-full text-left outline-none focus-visible:ring-4 focus-visible:ring-ring">
+              <button type="button" onClick={() => navigate(`/design/${d.id}`)} className="block w-full text-left outline-none focus-visible:ring-4 focus-visible:ring-ring">
                 <div className="grid h-36 place-items-center" style={{ background: `linear-gradient(135deg, hsl(${hue} 85% 82%), hsl(${(hue + 50) % 360} 100% 95%))` }}>
                   <span className="grid size-14 place-items-center rounded-2xl bg-surface/80 text-ink shadow-md"><Icon name="layers" className="size-7" /></span>
                 </div>
@@ -72,7 +72,7 @@ export default function DesignListPage() {
               </button>
               <div className="absolute right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                 <RoundMenu icon="more-horizontal" label={`Options for ${d.title}`} align="end">
-                  <MenuChoice onSelect={() => navigate(`/app/design/${d.id}`)}>Open</MenuChoice>
+                  <MenuChoice onSelect={() => navigate(`/design/${d.id}`)}>Open</MenuChoice>
                   <MenuChoice onSelect={() => dup.mutate(d.id)}>Duplicate</MenuChoice>
                   <MenuChoice onSelect={() => setRemoving(d)}>Delete</MenuChoice>
                 </RoundMenu>
@@ -81,7 +81,7 @@ export default function DesignListPage() {
           );
         })}
       </ul>
-      {creating && <NewDialog onClose={() => setCreating(false)} onCreate={async (body) => { const { project } = await designApi.create(body); navigate(`/app/design/${project.id}`); }} />}
+      {creating && <NewDialog onClose={() => setCreating(false)} onCreate={async (body) => { const { project } = await designApi.create(body); navigate(`/design/${project.id}`); }} />}
       <ConfirmDialog open={Boolean(removing)} title="Delete this design?" description={`“${removing?.title}” and all its artboards will be removed.`} confirmLabel="Delete" danger onClose={() => setRemoving(null)} onConfirm={async () => { await designApi.remove(removing.id); await refresh(); }} />
     </div>
   );

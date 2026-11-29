@@ -8,7 +8,7 @@ import { QueryState } from './QueryState.jsx';
 import { TEMPLATES, templateFor } from './templates.js';
 import { useSetupPage } from './useSetupPage.js';
 
-/** Resolves /app/setup/:key to its definition and renders the template for its kind. One route serves every Setup page. */
+/** Resolves /setup/:key to its definition and renders the template for its kind. One route serves every Setup page. */
 export default function SetupPage() {
   const { key } = useParams();
   const query = useSetupPage(key);

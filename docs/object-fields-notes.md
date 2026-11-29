@@ -130,5 +130,5 @@ References inside conditions: `this.<field>`, `this.<lookup>.<field>`, `parent.<
 ## 6. Added later: counters, apps and pages
 
 - **Counter:** `field_sequences (field_id, scope_id, period, current)`; atomic upsert; see CLAUDE.md "Counters".
-- **Apps and pages:** real tables from migration 0036 (`apps`, `app_routes`, `page_tabs`, `ui_rows`, `ui_columns`, `ui_blocks`, per-kind settings tables, `block_fields`, `block_actions`, `app_assignments`); registry in `backend/src/modules/apps/blockKinds.js`; UI in `frontend/src/pages/apps/`; launcher at `/app`. Tests: `backend/tests/apps.test.js`.
+- **Apps and pages:** real tables from migration 0036 (`apps`, `app_routes`, `page_tabs`, `ui_rows`, `ui_columns`, `ui_blocks`, per-kind settings tables, `block_fields`, `block_actions`, `app_assignments`); registry in `backend/src/modules/apps/blockKinds.js`; UI in `frontend/src/pages/apps/`; launcher at `/`. Tests: `backend/tests/apps.test.js`.
 - Block data is sample data until record tables exist. Button behaviour is not stored or built.

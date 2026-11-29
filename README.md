@@ -29,7 +29,7 @@ rotating refresh tokens with reuse detection · session list + revoke + sign-out
 brute-force lockout + DB-backed rate limits · no account enumeration · multi-tenant workspaces (create, switch, sign in by workspace URL) ·
 roles (owner/admin/member/viewer) with last-owner protection · invitations (new and existing users) · onboarding.
 
-## Setup area (`/app/setup`, admins only)
+## Setup area (`/setup`, admins only)
 
 264 pages driven by one registry (`packages/shared/src/setup/registry.generated.json`, generated from the design by `tools/setup/build-registry.cjs`)
 and rendered by a handful of templates (list · settings form · tool · dashboard · hierarchy · specials). A page is configuration, not code.

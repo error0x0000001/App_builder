@@ -85,9 +85,9 @@ export function RailSidebar() {
   const floating = variant === 'floating';
   // a bottom item with its own panel (Setup) is a section too: it shows its panel beside the rail
   const bottomPanel = bottom.find((item) => item.panel && isActivePath({ ...item, end: false }, pathname));
-  const appKey = matchPath('/app/a/:appKey/*', pathname)?.params.appKey;
+  const appKey = matchPath('/a/:appKey/*', pathname)?.params.appKey;
   const appData = useApp(appKey).data?.app;
-  const appSection = appKey ? { id: `app:${appKey}`, label: appData?.label ?? 'App', icon: appData?.icon ?? 'grid', panel: 'app', items: [{ to: `/app/a/${appKey}`, icon: appData?.icon ?? 'grid', label: appData?.label ?? 'App' }] } : null;
+  const appSection = appKey ? { id: `app:${appKey}`, label: appData?.label ?? 'App', icon: appData?.icon ?? 'grid', panel: 'app', items: [{ to: `/a/${appKey}`, icon: appData?.icon ?? 'grid', label: appData?.label ?? 'App' }] } : null;
   const current = appSection ?? sections.find((s) => s.items.some((item) => isActivePath(item, pathname))) ?? (bottomPanel && { id: bottomPanel.to, label: bottomPanel.label, icon: bottomPanel.icon, panel: bottomPanel.panel, items: [bottomPanel] });
   const chatUnread = useChatUnread();
 

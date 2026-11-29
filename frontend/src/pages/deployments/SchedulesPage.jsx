@@ -19,7 +19,7 @@ export default function SchedulesPage() {
   const jobs = query.data?.jobs ?? [];
   const columns = [
     { key: 'name', label: 'Schedule', width: 220, render: (j) => <span className="font-medium">{j.name}</span> },
-    { key: 'service', label: 'Service', width: 200, render: (j) => <Link to={`/app/deployments/s/${j.serviceId}/schedules`} className="font-medium text-link hover:underline">{j.service}</Link> },
+    { key: 'service', label: 'Service', width: 200, render: (j) => <Link to={`/deployments/s/${j.serviceId}/schedules`} className="font-medium text-link hover:underline">{j.service}</Link> },
     { key: 'kind', label: 'Type', width: 110, render: (j) => <Badge tone={j.kind === 'backup' ? 'accent' : 'neutral'}>{j.kind}</Badge> },
     { key: 'cron', label: 'Cron (UTC)', width: 140, render: (j) => <span className="font-mono text-xs">{j.cron}</span> },
     { key: 'lastRunAt', label: 'Last run', width: 140, render: (j) => ago(j.lastRunAt) },
