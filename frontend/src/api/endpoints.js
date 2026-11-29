@@ -269,6 +269,7 @@ export const recordsApi = {
 export const appsApi = {
   meta: () => get('/apps/meta'),
   list: () => get('/apps'),
+  home: () => get('/apps/home'),
   adminList: () => get('/apps/admin/all'),
   create: (body) => post('/apps', body),
   update: (key, body) => patch(`/apps/${key}`, body),

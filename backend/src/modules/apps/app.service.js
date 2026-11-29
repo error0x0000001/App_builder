@@ -3,6 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { ACTION_KINDS, ACTION_STYLES, BLOCK_KINDS, OPEN_MODES, blockKindCatalog, defaultSettings, parseBlockSettings, settingsOf } from './blockKinds.js';
 import { conditionRefs } from '../objects/engine/conditions.js';
 import { evaluateCondition } from '../objects/engine/conditions.js';
+import { HOME_LAYOUT } from './homeLayout.js';
 import { realBlockData } from './realData.js';
 import { andTrees, parseFilter } from '../records/filter.js';
 import { sampleSmartButtons, samplePath, sampleCalendar, sampleCards, sampleChart, sampleKanban, saltOf, sampleStats, sampleHeader, sampleTimeline, sampleRecordFields, sampleTable } from './sampleData.js';
@@ -28,6 +29,43 @@ export class AppService {
 
   meta() {
     return { blockKinds: blockKindCatalog(), actionKinds: ACTION_KINDS, actionStyles: ACTION_STYLES, openModes: OPEN_MODES, icons: ICONS, colours: COLOURS };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------- home
+
+  /**
+   * The home dashboard: a page of a hidden system app (made on first visit), laid out from `HOME_LAYOUT`. After that it is an ordinary Studio page.
+   * Only the request that inserts the app builds the layout; a racing request waits for it.
+   */
+  async home({ tenantId, userId }) {
+    let app = await this.r.homeApp(tenantId); let built = false;
+    if (!app) { app = await this.r.createHomeApp({ tenantId, createdBy: userId }); built = Boolean(app); app ??= await this.r.homeApp(tenantId); }
+    if (built) {
+      const route = await this.r.createRoute({ tenantId, appId: app.id, type: 'page', title: 'Home', icon: 'home' });
+      await this.#newPage(tenantId, route.id);
+      await this.#layoutHome({ tenantId, userId, routeId: route.id });
+    }
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const route = (await this.r.routes(app.id)).find((r) => r.type === 'page');
+      const tab = route && (await this.r.tabs(route.id)).find((t) => t.kind === 'tab');
+      if (tab && (await this.r.rowCount(tab.id)) > 0) return { appKey: app.key, routeId: route.id };
+      if (built) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const route = (await this.r.routes(app.id)).find((r) => r.type === 'page');
+    return { appKey: app.key, routeId: route.id };
+  }
+
+  async #layoutHome({ tenantId, userId, routeId }) {
+    const tab = (await this.r.tabs(routeId)).find((t) => t.kind === 'tab');
+    await this.r.clearTab(tenantId, tab.id);
+    for (const cols of HOME_LAYOUT) {
+      const rowId = await this.r.createRow(tenantId, tab.id);
+      for (const c of cols) {
+        const columnId = await this.r.createColumn(tenantId, tab.id, rowId, c.width);
+        for (const b of c.blocks) await this.addBlock({ tenantId, userId, tabId: tab.id, body: { kind: b.kind, title: b.title, showTitle: b.showTitle, settings: b.settings, columnId } });
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------- apps
@@ -72,6 +110,7 @@ export class AppService {
   }
   async deleteApp({ tenantId, userId, key }) {
     const app = await this.#app(tenantId, key);
+    if (app.system) throw new ConflictError('The home page can’t be deleted');
     await this.r.deleteApp(tenantId, app.id);
     await this.#changed(tenantId, userId, 'app-delete', `Deleted app ${app.label}`);
   }

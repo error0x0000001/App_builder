@@ -18,4 +18,8 @@ export const BLOCKS = {
   calendar: lazy(() => import('./CalendarBlock.jsx')),
   markdown: lazy(() => import('./MarkdownBlock.jsx')),
   iframe: lazy(() => import('./IframeBlock.jsx')),
+  home_hero: lazy(() => import('./HomeHeroBlock.jsx')),
+  home_apps: lazy(() => import('./HomeAppsBlock.jsx')),
+  home_recent: lazy(() => import('./HomeRecentBlock.jsx')),
+  home_stats: lazy(() => import('./HomeStatsBlock.jsx')),
 };

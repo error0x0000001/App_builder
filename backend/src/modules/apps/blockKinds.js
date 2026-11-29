@@ -82,6 +82,18 @@ export const BLOCK_KINDS = {
     settings: [s.text('content', 'content', 'Content', '## Welcome\n\nWrite **anything** here.')], actions: A(['custom']), defaults: { block: [], row: [] }, defaultFields: 0 },
   iframe: { label: 'Embed', icon: 'external', description: 'Another web page inside this one.', needsObject: false, fields: null, table: 'block_iframe_settings',
     settings: [s.enum('mode', 'mode', 'Shows', [{ value: 'url', label: 'A web address' }, { value: 'html', label: 'Your own HTML' }], 'url'), s.string('url', 'url', 'Address', '', 500), s.text('html', 'html', 'HTML', '', 20000), s.bool('allowFullscreen', 'allow_fullscreen', 'Allow full screen')], actions: A(['custom']), defaults: { block: [], row: [] }, defaultFields: 0 },
+  // The home dashboard's own blocks. They show the signed-in person's apps, tools and recent pages (not records), so they need no object.
+  home_hero: { label: 'Home hero', icon: 'home', home: true, description: 'Big welcome heading with your numbers and a search / new app button.', needsObject: false, fields: null, table: 'block_home_hero_settings',
+    settings: [s.enum('eyebrow', 'eyebrow', 'Above the heading', [{ value: 'organisation', label: 'Organisation name' }, { value: 'none', label: 'Nothing' }], 'organisation'), s.string('title', 'title', 'Heading ({firstName} = first name)', 'Welcome back, {firstName}', 120), s.string('subtitle', 'subtitle', 'Line under it', '', 300),
+      s.enum('art', 'art', 'Picture', [{ value: 'dome', label: 'Dome with a number' }, { value: 'tiles', label: 'Fan of app tiles' }, { value: 'none', label: 'None' }], 'dome'), s.bool('showStats', 'show_stats', 'Show your numbers', true), s.bool('showSearch', 'show_search', 'Search button', true), s.bool('showNewApp', 'show_new_app', 'New app button (admins)', true)],
+    actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
+  home_apps: { label: 'Apps', icon: 'grid', home: true, description: 'Tiles that open your apps and the built-in tools.', needsObject: false, fields: null, table: 'block_home_apps_settings',
+    settings: [s.enum('source', 'source', 'Shows', [{ value: 'apps', label: 'Your apps' }, { value: 'tools', label: 'Built-in tools' }, { value: 'both', label: 'Both' }], 'apps'), s.enum('style', 'style', 'Look', [{ value: 'tiles', label: 'Tiles' }, { value: 'compact', label: 'Compact rows' }, { value: 'pills', label: 'Pills' }], 'tiles'), s.int('columns', 'columns', 'Per row', 2, 1, 4)],
+    actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
+  home_recent: { label: 'Jump back in', icon: 'clock', home: true, description: 'The pages you opened last.', needsObject: false, fields: null, table: 'block_home_recent_settings',
+    settings: [s.int('maxItems', 'max_items', 'Most pages shown', 6, 1, 12)], actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
+  home_stats: { label: 'Your numbers', icon: 'poll', home: true, description: 'Apps, workspaces, tools and your role at a glance.', needsObject: false, fields: null, table: 'block_home_stats_settings',
+    settings: [s.enum('style', 'style', 'Look', [{ value: 'cards', label: 'Cards' }, { value: 'metrics', label: 'Big numbers' }, { value: 'capsules', label: 'Capsules' }], 'cards')], actions: A([]), defaults: { block: [], row: [] }, defaultFields: 0 },
   filter: { label: 'Filter form', icon: 'filter', description: 'Fields people use to narrow the other blocks.', needsObject: true, fields: 'fields', table: null, settings: [],
     actions: A(['submit', 'reset', 'custom']), defaults: { block: ['submit', 'reset'], row: [] }, defaultFields: 4 },
 };
@@ -114,4 +126,4 @@ export function parseBlockSettings(kind, raw) {
 }
 export const defaultSettings = (kind) => Object.fromEntries(settingsOf(kind).map((d) => [d.key, d.default]));
 
-export const blockKindCatalog = () => BLOCK_KIND_IDS.map((id) => { const { label, icon, description, needsObject, fields, settings, actions, defaults, scoped = false } = BLOCK_KINDS[id]; return { id, label, icon, description, needsObject, fields, scoped, settings, actions, defaults }; });
+export const blockKindCatalog = () => BLOCK_KIND_IDS.map((id) => { const { label, icon, description, needsObject, fields, settings, actions, defaults, scoped = false, home = false } = BLOCK_KINDS[id]; return { id, label, icon, description, needsObject, fields, scoped, home, settings, actions, defaults }; });

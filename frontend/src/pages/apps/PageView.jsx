@@ -50,7 +50,7 @@ function BlockView({ block, onSettings }) {
 }
 
 /** A page: tabs, then rows of columns of blocks. Everything it draws came from one cached server response. In Studio mode it also shows the controls to change it. */
-export default function PageView({ appKey, routeId, canStudio, recordId = null, embedded = false }) {
+export default function PageView({ appKey, routeId, canStudio, recordId = null, embedded = false, homePage = false, toolbarExtra = null }) {
   const [params, setParams] = useSearchParams();
   const [localTab, setLocalTab] = useState(undefined); // a popup keeps its own tab; it must not touch the address of the page underneath
   const tab = (embedded ? localTab : params.get('tab')) ?? undefined;
@@ -169,7 +169,8 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       <div className={frame ? '-mx-4 -mt-5 -mb-4 space-y-3 bg-surface-2/70 px-4 pb-4 pt-5' : 'contents'}>
       {canStudio && !embedded && (
         <PageToolbar meta={studio ? `Studio mode — ${blockCount} ${blockCount === 1 ? 'block' : 'blocks'} on this tab` : undefined}>
-          {studio && <>
+          {toolbarExtra}
+          {studio && !homePage && <>
             <Button size="sm" variant="neutral" onClick={() => setMenu(true)}><Icon name="list" />Menu</Button>
             <Button size="sm" variant="neutral" onClick={() => setAppSheet(true)}><Icon name="settings" />App</Button>
           </>}
@@ -205,7 +206,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       {drop && <DropIndicator rect={drop.rect} kind={drop.kind} />}
       {live && <div className="pointer-events-none fixed z-[300] rounded-lg bg-ink px-2 py-1 text-xs font-semibold text-surface" style={{ left: live.x + 14, top: live.y + 14 }}>{Object.values(live.widths).join('% / ')}%</div>}
 
-      {adding && <AddBlockDialog open onClose={() => setAdding(null)} tabId={adding.tabId ?? tabId} columnId={adding.columnId} meta={m} />}
+      {adding && <AddBlockDialog open onClose={() => setAdding(null)} tabId={adding.tabId ?? tabId} columnId={adding.columnId} meta={m} homePage={homePage} />}
       {editing && <BlockSheet key={editing.id} block={layout.rows.flatMap((r) => r.columns.flatMap((c) => c.blocks)).find((b) => b.id === editing.id) ?? editing} meta={m} onClose={() => setEditing(null)} />}
       {menu && <MenuSheet appKey={appKey} routes={app.data?.routes ?? []} meta={m} onClose={() => setMenu(false)} />}
       {appSheet && app.data && <AppSheet app={app.data.app} meta={m} onClose={() => setAppSheet(false)} />}

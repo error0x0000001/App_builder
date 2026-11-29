@@ -29,7 +29,7 @@ const RECORD_COMPONENTS = [
 ];
 
 /** Choose a block, then (when it shows records) the object it shows. The server fills in sensible fields and buttons. */
-export function AddBlockDialog({ open, onClose, tabId, columnId, meta }) {
+export function AddBlockDialog({ open, onClose, tabId, columnId, meta, homePage = false }) {
   const { run, frame } = useStudio();
   const [preset, setPreset] = useState(null);
   const [kind, setKind] = useState(null); const [objectId, setObjectId] = useState(''); const [title, setTitle] = useState(''); const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
@@ -83,7 +83,7 @@ export function AddBlockDialog({ open, onClose, tabId, columnId, meta }) {
           ))}
           {frame && <p className="text-xs font-semibold uppercase tracking-wide text-muted">All blocks</p>}
         <div className="grid gap-2 sm:grid-cols-2">
-          {meta.blockKinds.map((b) => (
+          {meta.blockKinds.filter((b) => homePage || !b.home).map((b) => (
             <button key={b.id} type="button" onClick={() => setKind(b.id)} className="flex items-start gap-3 rounded-xl bg-surface-2 p-3 text-left outline-none transition-colors hover:bg-accent-soft focus-visible:ring-4 focus-visible:ring-ring">
               <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface"><Icon name={b.icon} className="size-4" /></span>
               <span className="min-w-0"><span className="block text-sm font-semibold text-ink">{b.label}</span><span className="block text-xs text-muted">{b.description}</span></span>

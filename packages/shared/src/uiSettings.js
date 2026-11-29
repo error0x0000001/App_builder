@@ -60,7 +60,7 @@ export const UI_PRESETS = Object.freeze([
   { id: 'graphite', label: 'Graphite', description: 'Charcoal navigation, charcoal accent.', ui: { palette: 'default', navColor: 'default', navHex: '#1d2939', accentHex: '#344054' } },
   { id: 'slack', label: 'Slack', description: 'Aubergine navigation, blue accent.', ui: { palette: 'default', navColor: 'default', navHex: '#3f0e40', accentHex: '#1264a3' } },
   ...PALETTES.filter((p) => p.light).map((p) => ({
-    id: p.id, label: p.label, kind: 'palette', description: `${p.label}-inspired surfaces, borders, text and accent — light and dark.`, ui: { palette: p.id, navColor: 'default', navHex: null, accentHex: null },
+    id: p.id, label: p.label, kind: 'palette', description: p.description ?? `${p.label}-inspired surfaces, borders, text and accent — light and dark.`, ui: { palette: p.id, navColor: 'default', navHex: p.nav ?? null, accentHex: null },
   })),
 ]);
 

@@ -17,13 +17,22 @@ export class AppRepository {
 
   /** Apps a person may open: no assignments = everyone, otherwise a match on profile, permission set, organisation role or workspace. */
   visibleApps(tenantId, p) {
-    return this.#rows(sql`select a.* from apps a where a.tenant_id = ${tenantId} and a.active and (
+    return this.#rows(sql`select a.* from apps a where a.tenant_id = ${tenantId} and a.system is null and a.active and (
         not exists (select 1 from app_assignments x where x.app_id = a.id)
         or exists (select 1 from app_assignments x where x.app_id = a.id and (x.profile_id = ${p.profileId ?? null} or x.permission_set_id = any(${pgArray(p.permissionSetIds ?? [], 'uuid')}) or x.org_role::text = ${p.role} or x.workspace_id = ${p.workspaceId ?? null})))
       order by a.sort_order, lower(a.label), a.id`).then((r) => r.map(camel));
   }
-  allApps(tenantId) { return this.#rows(sql`select a.*, (select count(*)::int from app_assignments x where x.app_id = a.id) as assignment_count from apps a where a.tenant_id = ${tenantId} order by a.sort_order, lower(a.label), a.id`).then((r) => r.map(camel)); }
+  allApps(tenantId) { return this.#rows(sql`select a.*, (select count(*)::int from app_assignments x where x.app_id = a.id) as assignment_count from apps a where a.tenant_id = ${tenantId} and a.system is null order by a.sort_order, lower(a.label), a.id`).then((r) => r.map(camel)); }
   async appByKey(tenantId, key) { const r = await this.#one(sql`select * from apps where tenant_id = ${tenantId} and key = ${key}`); return r && camel(r); }
+  /** The hidden app that owns the home dashboard (one per organisation). */
+  async homeApp(tenantId) { const r = await this.#one(sql`select * from apps where tenant_id = ${tenantId} and system = 'home'`); return r && camel(r); }
+  async createHomeApp({ tenantId, createdBy }) {
+    const r = await this.#one(sql`insert into apps (id, tenant_id, key, label, description, icon, color, system, sort_order, created_by) values (${uuidv7()}, ${tenantId}, 'system-home', 'Home', '', 'home', 'brand', 'home', 0, ${createdBy})
+      on conflict do nothing returning *`);
+    return r && camel(r);
+  }
+  /** Removes every row, column and block of a tab (they cascade) so a layout can be built afresh. */
+  async clearTab(tenantId, tabId) { await this.db.execute(sql`delete from ui_rows where tenant_id = ${tenantId} and tab_id = ${tabId}`); }
   async createApp(v) {
     const r = await this.#one(sql`insert into apps (id, tenant_id, key, label, description, icon, color, sort_order, created_by) values (${uuidv7()}, ${v.tenantId}, ${v.key}, ${v.label}, ${v.description}, ${v.icon}, ${v.color},
       (select coalesce(max(sort_order), 0) + ${GAP} from apps where tenant_id = ${v.tenantId}), ${v.createdBy}) returning *`);
@@ -99,6 +108,7 @@ export class AppRepository {
     return { rows: rows.map(camel), columns: columns.map(camel), blocks: blocks.map(camel), fields: fields.map(camel), actions: actions.map(camel), settings };
   }
 
+  async rowCount(tabId) { return (await this.#one(sql`select count(*)::int as n from ui_rows where tab_id = ${tabId}`)).n; }
   async createRow(tenantId, tabId) { return (await this.#one(sql`insert into ui_rows (id, tenant_id, tab_id, sort_order) values (${uuidv7()}, ${tenantId}, ${tabId}, (select coalesce(max(sort_order), 0) + ${GAP} from ui_rows where tab_id = ${tabId})) returning id`)).id; }
   async createColumn(tenantId, tabId, rowId, widthPct = 100) { return (await this.#one(sql`insert into ui_columns (id, tenant_id, tab_id, row_id, width_pct, sort_order) values (${uuidv7()}, ${tenantId}, ${tabId}, ${rowId}, ${widthPct}, (select coalesce(max(sort_order), 0) + ${GAP} from ui_columns where row_id = ${rowId})) returning id`)).id; }
   async column(tenantId, id) { const r = await this.#one(sql`select id, tab_id, row_id, width_pct, sort_order from ui_columns where tenant_id = ${tenantId} and id = ${id}`); return r && camel(r); }

@@ -36,4 +36,19 @@ export const PALETTES = Object.freeze([
     light: { bg: '#e5e9f0', inset: '#eceff4', surface: '#ffffff', surface2: '#eceff4', line: '#d8dee9', lineStrong: '#c2cad8', ink: '#2e3440', muted: '#4c566a', placeholder: '#7b88a1', sidebar: '#e5e9f0' },
     dark: { bg: '#242933', inset: '#2e3440', surface: '#3b4252', surface2: '#434c5e', line: '#4c566a', lineStrong: '#5b6579', ink: '#eceff4', muted: '#d8dee9', placeholder: '#8f9bb3', sidebar: '#242933' },
   },
+  {
+    id: 'portfolio', label: 'Portfolio', description: 'Pale blue-grey page, soft white cards, blue accent — after the CashPanel dashboard.', accent: '#2f6bf0', accentDark: '#6b97ff',
+    light: { bg: '#dde5ee', inset: '#e9eef4', surface: '#f6f8fb', surface2: '#edf1f6', line: '#d3dce7', lineStrong: '#bcc9d9', ink: '#1c2430', muted: '#566275', placeholder: '#8593a7', sidebar: '#e9eef4' },
+    dark: { bg: '#0f1722', inset: '#131d2a', surface: '#182333', surface2: '#1f2c3f', line: '#26354a', lineStrong: '#34465f', ink: '#eaf0f8', muted: '#9fb0c6', placeholder: '#6f8099', sidebar: '#0c131d' },
+  },
+  {
+    id: 'invoices', label: 'Dark invoices', description: 'Near-black surfaces, a lime accent and a dark navigation — after the invoices dashboard.', accent: '#7fb800', accentDark: '#b6f23a', nav: '#0e1013',
+    light: { bg: '#e8eaee', inset: '#f1f2f5', surface: '#ffffff', surface2: '#f3f4f7', line: '#dcdfe5', lineStrong: '#c7ccd5', ink: '#13161a', muted: '#5a6270', placeholder: '#8a92a0', sidebar: '#f1f2f5' },
+    dark: { bg: '#0e1013', inset: '#14171b', surface: '#1a1d21', surface2: '#22262b', line: '#2a2f35', lineStrong: '#383e46', ink: '#f2f4f7', muted: '#9aa4b2', placeholder: '#667085', sidebar: '#0e1013' },
+  },
+  {
+    id: 'eco', label: 'Eco', description: 'Soft green-grey page, white rounded panels, green accent and a charcoal rail — after the eco dashboard.', accent: '#4f9d2d', accentDark: '#8ccf4d', nav: '#24282a',
+    light: { bg: '#e3eadf', inset: '#eef3ea', surface: '#ffffff', surface2: '#f0f5ed', line: '#d3ddcf', lineStrong: '#bccab6', ink: '#1b261b', muted: '#52624f', placeholder: '#84927f', sidebar: '#eef3ea' },
+    dark: { bg: '#141a14', inset: '#1a211a', surface: '#202920', surface2: '#283228', line: '#2f3b2f', lineStrong: '#3f4e3f', ink: '#e9f1e5', muted: '#a3b59d', placeholder: '#71806c', sidebar: '#101510' },
+  },
 ]);
