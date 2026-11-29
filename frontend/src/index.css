@@ -12,7 +12,7 @@
   /* Untitled UI gray scale (light) — every neutral below is one of these steps. */
   --gray-25: #fcfcfd; --gray-50: #f9fafb; --gray-100: #f2f4f7; --gray-200: #eaecf0; --gray-300: #d0d5dd; --gray-400: #98a2b3;
   --gray-500: #667085; --gray-600: #475467; --gray-700: #344054; --gray-800: #1d2939; --gray-900: #101828;
-  --bg: var(--gray-50); --surface: #ffffff; --surface-2: var(--gray-50); --line: var(--gray-200); --line-strong: var(--gray-300); --inset: #ffffff;
+  --bg: #f6f7f2; --surface: #ffffff; --surface-2: var(--gray-50); --line: var(--gray-200); --line-strong: var(--gray-300); --inset: #ffffff;
   --ink: var(--gray-900); --muted: var(--gray-600); --placeholder: var(--gray-500);
   /* shape: 8px controls (Untitled "lg" radius); the sign-in screens override these (see .auth-scope) */
   --radius-btn: 0.5rem; --ctl-h: 2.5rem; --ctl-r: 0.5rem;
