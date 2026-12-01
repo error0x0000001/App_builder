@@ -15,7 +15,7 @@ export function Tabs({ tabs, value, onChange, label, className, tone = 'brand', 
       {tabs.map((tab) => (
         <button
           key={tab.id} type="button" role="tab" data-sort-id={tab.id} {...(onReorder ? sortable.handleProps(tab.id) : {})} aria-label={tab.iconOnly ? tab.label : undefined} title={tab.iconOnly ? tab.label : undefined} aria-selected={tab.id === value} onClick={() => onChange(tab.id)}
-          className={cn('-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', tab.id === value ? TONES[tone].on : TONES[tone].off)}
+          className={cn('-mb-px inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring', tab.id === value ? TONES[tone].on : TONES[tone].off)}
         >
           {tab.iconNode ?? (tab.icon && <Icon name={tab.icon} className="size-4" />)}{!tab.iconOnly && tab.label}
         </button>

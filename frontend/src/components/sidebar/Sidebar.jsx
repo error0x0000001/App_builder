@@ -27,7 +27,7 @@ export function Sidebar({ label = 'Sidebar', children }) {
   }
 
   return (
-    <aside aria-label={label} className={cn('relative h-full w-66 shrink-0 p-2', variant === 'flat' && 'border-r border-sidebar-line')}>
+    <aside aria-label={label} className={cn('relative h-full w-[14.625rem] shrink-0 p-2', variant === 'flat' && 'border-r border-sidebar-line')}>
       <div className={cn('relative flex h-full flex-col rounded-xl text-sidebar-ink', variant === 'floating' && 'border border-sidebar-line bg-sidebar')}>
         {children}
       </div>

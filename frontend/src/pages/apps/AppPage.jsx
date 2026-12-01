@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
+import { usePageHeader } from '../../layouts/PageHeader.jsx';
 import PageView from './PageView.jsx';
 import { useApp } from './useApps.js';
 
@@ -23,6 +24,8 @@ export default function AppPage() {
   const [search] = useSearchParams(); const recordId = search.get('record');
   const { activeTenant } = useAuth();
   const app = useApp(appKey);
+  const current = app.data?.routes.find((r) => r.id === routeId);
+  usePageHeader({ title: current && current.type !== 'group' ? current.title : app.data?.app.label });
   if (app.isPending) return <div className="grid place-items-center py-24 text-muted"><Spinner className="size-6" /></div>;
   if (app.isError) return <Alert tone="error">{app.error.status === 404 ? 'This app doesn’t exist, or you can’t open it.' : app.error.message}</Alert>;
   const { routes } = app.data;

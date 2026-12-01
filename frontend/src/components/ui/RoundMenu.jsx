@@ -2,13 +2,13 @@ import { cn } from '../../lib/cn.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './DropdownMenu.jsx';
 import { Icon } from './Icon.jsx';
 
-const SIZES = { sm: ['size-7', 'size-3.5'], md: ['size-9', 'size-4'] };
+const SIZES = { sm: ['size-7', 'size-3.5'], md: ['size-8', 'size-4'] };
 
 /**
- * Untitled UI style round icon button. Filters, sort orders and view switches are ALWAYS round buttons like this — never a boxed select or a segmented box.
+ * Compact icon button (28px, 7px radius). Filters, sort orders and view switches are ALWAYS icon buttons like this — never a boxed select or a segmented box.
  * `RoundMenu` opens a small menu (children: `MenuChoice` rows); a dot shows that something is applied. `RoundButton` is the same look as a plain / toggle button.
  */
-const ROUND = 'relative grid shrink-0 place-items-center rounded-full border border-line-strong text-muted outline-none transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
+const ROUND = 'relative grid shrink-0 place-items-center rounded-[7px] border border-line text-muted outline-none transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 const Dot = () => <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-surface bg-accent" />;
 
 export function RoundMenu({ icon, label, active = false, size = 'sm', align = 'end', children }) {

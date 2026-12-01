@@ -24,8 +24,8 @@ export function useNavSections() {
 }
 
 /** Panel rows are 44px: 22px icon, 15px label, optional "+" on the right; active = tinted. */
-const ROW = 'flex h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-[15px] font-medium text-sidebar-ink outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring';
-export const ROW_ACTION = 'grid size-9 shrink-0 place-items-center rounded-lg text-sidebar-muted outline-none hover:bg-sidebar-accent hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-ring';
+const ROW = 'flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-[7px] px-2.5 text-[13px] text-sidebar-ink outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring';
+export const ROW_ACTION = 'grid size-7 shrink-0 place-items-center rounded-md text-sidebar-muted outline-none hover:bg-sidebar-accent hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-ring';
 
 /** A live count for items that have one (Chat shows its unread messages); otherwise the static `badge` from navigation.js. */
 function useNavBadge(item) {
@@ -40,31 +40,32 @@ function PanelRow({ item }) {
   const canCreate = item.create && hasRole(activeTenant?.role, 'member');
   return (
     <li className="flex items-center">
-      <NavLink to={item.to} end={item.end} className={({ isActive }) => cn(ROW, (isActive || isActivePath(item, pathname)) && 'bg-sidebar-accent')}>
-        <Icon name={item.icon} className="size-5.5 shrink-0" />
+      <NavLink to={item.to} end={item.end} className={({ isActive }) => cn(ROW, (isActive || isActivePath(item, pathname)) && 'bg-sidebar-on font-medium shadow-(--sidebar-on-shadow)')}>
+        <Icon name={item.icon} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{item.label}</span>
         {badge != null && <span className="rounded-md bg-sidebar-accent px-1.5 text-xs leading-5 text-sidebar-muted">{badge}</span>}
       </NavLink>
-      {canCreate && <Link to={`${item.to}?new=1`} aria-label={`New ${item.label}`} title={`New ${item.label}`} className={ROW_ACTION}><Icon name="plus" className="size-5" /></Link>}
+      {canCreate && <Link to={`${item.to}?new=1`} aria-label={`New ${item.label}`} title={`New ${item.label}`} className={ROW_ACTION}><Icon name="plus" className="size-4" /></Link>}
     </li>
   );
 }
 
 /** An expandable row (icon, label, +/− toggle) with its pages indented on a connector line. */
 function ParentRow({ parent, children }) {
-  const [open, setOpen] = useState(true);
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(() => children.some((item) => isActivePath(item, pathname))); // collapsed unless it holds the current page
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(ROW, 'w-full flex-none')}>
-        <Icon name={parent.icon} className="size-5.5 shrink-0" />
+        <Icon name={parent.icon} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">{parent.label}</span>
-        <Icon name={open ? 'minus' : 'plus'} className="size-5 shrink-0 text-sidebar-muted" />
+        <Icon name={open ? 'minus' : 'plus'} className="size-4 shrink-0 text-sidebar-muted" />
       </button>
       {open && (
         <ul className="ml-[22px] mt-0.5 flex flex-col gap-0.5 border-l border-line-strong">
           {children.map((item) => (
             <li key={item.to} className="relative pl-4 before:absolute before:left-0 before:top-1/2 before:h-px before:w-4 before:bg-line-strong">
-              <NavLink to={item.to} end={item.end} className={({ isActive }) => cn(ROW, 'h-10 w-full flex-none', isActive && 'bg-sidebar-accent')}>{item.label}</NavLink>
+              <NavLink to={item.to} end={item.end} className={({ isActive }) => cn(ROW, 'h-10 w-full flex-none', isActive && 'bg-sidebar-on font-medium shadow-(--sidebar-on-shadow)')}>{item.label}</NavLink>
             </li>
           ))}
         </ul>
@@ -83,15 +84,15 @@ function TreeRow({ node, depth, forceOpen }) {
   useEffect(() => { if (active) setOpen(true); }, [active]); // arriving from search or a link opens the branch that holds the page
   const nested = depth > 0;
   const label = <><span className="min-w-0 flex-1 truncate text-left">{node.label}</span></>;
-  const icon = node.icon && <Icon name={node.icon} className="size-5.5 shrink-0" />;
+  const icon = node.icon && <Icon name={node.icon} className="size-4 shrink-0" />;
   if (!node.children) {
-    return <li className={nested ? connector : undefined}><NavLink to={node.to} className={({ isActive }) => cn(ROW, nested && 'h-10', 'w-full flex-none', isActive && 'bg-sidebar-accent')}>{icon}{label}</NavLink></li>;
+    return <li className={nested ? connector : undefined}><NavLink to={node.to} className={({ isActive }) => cn(ROW, nested && 'h-10', 'w-full flex-none', isActive && 'bg-sidebar-on font-medium shadow-(--sidebar-on-shadow)')}>{icon}{label}</NavLink></li>;
   }
   const expanded = forceOpen || open;
   return (
     <li className={nested ? connector : undefined}>
       <button type="button" aria-expanded={expanded} onClick={() => setOpen((o) => !o)} className={cn(ROW, nested && 'h-10', 'w-full flex-none')}>
-        {icon}{label}<Icon name={expanded ? 'minus' : 'plus'} className="size-5 shrink-0 text-sidebar-muted" />
+        {icon}{label}<Icon name={expanded ? 'minus' : 'plus'} className="size-4 shrink-0 text-sidebar-muted" />
       </button>
       {expanded && <ul className="ml-[22px] mt-0.5 flex flex-col gap-0.5 border-l border-line-strong">{node.children.map((child) => <TreeRow key={child.id} node={child} depth={depth + 1} forceOpen={forceOpen} />)}</ul>}
     </li>
@@ -117,9 +118,10 @@ export function NavRows({ items }) {
 export function SearchField() {
   const { show } = useSearch();
   return (
-    <button type="button" onClick={show} className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-sidebar-muted/40 px-3.5 text-[15px] text-sidebar-muted outline-none hover:bg-sidebar-accent focus-visible:ring-4 focus-visible:ring-ring">
-      <Icon name="search" className="size-5 shrink-0" />
+    <button type="button" onClick={show} className="flex h-8 w-full items-center gap-2 rounded-lg bg-sidebar-accent px-2.5 text-[12px] text-sidebar-muted outline-none hover:bg-sidebar-line focus-visible:ring-4 focus-visible:ring-ring">
+      <Icon name="search" className="size-4 shrink-0" />
       <span className="flex-1 text-left">Search</span>
+      <kbd className="rounded bg-sidebar px-1.5 text-[10px] leading-[1.4] text-sidebar-ink">⌘K</kbd>
     </button>
   );
 }

@@ -12,7 +12,7 @@ import { ActionHandlers, PopupContext } from './actionContext.js';
 
 const PageView = lazy(() => import('./PageView.jsx'));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const VARIANT = { primary: 'primary', default: 'neutral', danger: 'danger', link: 'ghost' };
+const VARIANT = { primary: 'peach', default: 'soft', danger: 'danger', link: 'ghost' };
 
 /**
  * The buttons of a block (toolbar) or of a row. A button that opens a drawer, dialog or page opens its own popup page — an ordinary page

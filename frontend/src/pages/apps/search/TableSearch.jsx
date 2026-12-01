@@ -35,8 +35,8 @@ export function TableSearch({ meta, facets, setFacets, groupBy, setGroupBy, sort
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <div className="relative min-w-52 flex-1">
-        <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2 py-1 focus-within:ring-4 focus-within:ring-ring">
+      <div className="relative min-w-52 max-w-sm flex-1">
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5 rounded-[7px] border border-transparent bg-[color-mix(in_srgb,var(--ink)_5%,var(--surface))] px-2 py-0.5 focus-within:border-accent focus-within:ring-4 focus-within:ring-ring">
           <Icon name="search" className="size-4 shrink-0 text-placeholder" />
           {facets.map((f) => <Tag key={f.id} onClose={() => setFacets((l) => l.filter((x) => x.id !== f.id))}><span className="text-muted">{f.title}:</span> {f.items.map((i) => i.label).join(' or ')}</Tag>)}
           {groupBy.length > 0 && <Tag onClose={() => setGroupBy([])}><span className="text-muted">Group by:</span> {groupBy.map((g) => g.label).join(' > ')}</Tag>}

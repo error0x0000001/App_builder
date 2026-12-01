@@ -2,15 +2,22 @@ import { useAuth } from '../auth/AuthProvider.jsx';
 import { NavRows, useNavSections } from './NavRows.jsx';
 import { isVisibleTo, NAV } from './navigation.js';
 
-/** Classic sidebar body: the same rows as the rail panel, with the group names as small headings. */
+const HEADING = 'px-2.5 text-[10.5px] font-normal uppercase tracking-[0.07em] text-sidebar-muted';
+
+/** Classic sidebar body: Home, one "Apps" group (the sections that are a single page), then each section that has several pages under its own small heading. */
 export function NavMain() {
   const sections = useNavSections();
-  return sections.map((section, index) => (
-    <section key={section.id} className="flex flex-col gap-1">
-      {index > 0 && <h3 className="px-3 text-xs font-semibold text-sidebar-muted">{section.label}</h3>}
-      <ul className="flex flex-col gap-0.5"><NavRows items={section.items} /></ul>
-    </section>
-  ));
+  const [overview, ...rest] = sections;
+  const singles = rest.filter((s) => s.items.length === 1);
+  const groups = rest.filter((s) => s.items.length > 1);
+  const list = (items) => <ul className="flex flex-col gap-0.5"><NavRows items={items} /></ul>;
+  return (
+    <>
+      {overview && <section>{list(overview.items)}</section>}
+      {singles.length > 0 && <section className="flex flex-col gap-1"><h3 className={HEADING}>Apps</h3>{list(singles.flatMap((s) => s.items))}</section>}
+      {groups.map((section) => <section key={section.id} className="flex flex-col gap-1"><h3 className={HEADING}>{section.label}</h3>{list(section.items)}</section>)}
+    </>
+  );
 }
 
 /** NAV.bottom (Setup) pinned above the user menu. */

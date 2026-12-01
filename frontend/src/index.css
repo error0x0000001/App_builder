@@ -12,10 +12,10 @@
   /* Untitled UI gray scale (light) — every neutral below is one of these steps. */
   --gray-25: #fcfcfd; --gray-50: #f9fafb; --gray-100: #f2f4f7; --gray-200: #eaecf0; --gray-300: #d0d5dd; --gray-400: #98a2b3;
   --gray-500: #667085; --gray-600: #475467; --gray-700: #344054; --gray-800: #1d2939; --gray-900: #101828;
-  --bg: #f6f7f2; --surface: #ffffff; --surface-2: var(--gray-50); --line: var(--gray-200); --line-strong: var(--gray-300); --inset: #ffffff;
-  --ink: var(--gray-900); --muted: var(--gray-600); --placeholder: var(--gray-500);
-  /* shape: 8px controls (Untitled "lg" radius); the sign-in screens override these (see .auth-scope) */
-  --radius-btn: 0.5rem; --ctl-h: 2.5rem; --ctl-r: 0.5rem;
+  --bg: #f4f5f7; --surface: #ffffff; --surface-2: #fafafb; --line: #ececf0; --line-strong: #e1e3e8; --inset: #ffffff;
+  --ink: #17181c; --muted: #6b6e79; --placeholder: #9a9ca6;
+  /* shape: compact 32px controls, 7px buttons / 8px inputs (the Conceptzilla look); the sign-in screens override these (see .auth-scope) */
+  --radius-btn: 0.4375rem; --ctl-h: 2rem; --ctl-r: 0.5rem;
   --danger: #d92d20; --success: #079455; --warning: #dc6803;
   --fi-blue: #1570ef; --fi-purple: #7a5af8; --fi-pink: #dd2590; --fi-orange: #e04f16; --fi-teal: #0e9384; --fi-indigo: #444ce7; /* featured-icon hues (Untitled UI palette) */
   --hero-1: #9db8ff; --hero-2: #c9bcff; --hero-3: #dce8ff; --orb-a: #7fa6ff; --orb-b: #1b3a6b;
@@ -40,17 +40,20 @@
 /* Sign-in / onboarding surfaces use softer, rounder controls. */
 .auth-scope { --radius-btn: 9999px; --ctl-h: 2.75rem; --ctl-r: 0.75rem; }
 
-/* untitled (default): Untitled UI brand purple, white sidebar on a light-gray rail */
+/* default look: orange brand, flat light-grey navigation (Conceptzilla) */
 :root {
-  --accent: #7f56d9; --accent-hover: #6941c6; --accent-soft: #f9f5ff; --accent-ink: #ffffff;
-  --link: #6941c6; --ring: #f4ebff;
-  --chrome: #eaecf0; /* the surface around the page card in the Inset style */
-  --sidebar: #ffffff; --sidebar-ink: #101828; --sidebar-muted: #475467; --sidebar-line: #eaecf0; --sidebar-accent: #f2f4f7; --rail: #f2f4f7;
+  --accent: #f26a1b; --accent-hover: #d95e14; --accent-soft: #fdeee5; --accent-ink: #ffffff;
+  --link: #c2540f; --ring: rgb(242 106 27 / 0.2);
+  --chrome: #eceef1; /* the surface around the page card in the Inset style */
+  --sidebar: #f6f7f9; --sidebar-ink: #17181c; --sidebar-muted: #6b6e79; --sidebar-line: #ececf0; --sidebar-accent: #eceef1; --rail: #eceef1;
   --sidebar-primary: var(--accent); --sidebar-primary-ink: var(--accent-ink);
+  --sidebar-on: var(--sidebar-accent); --sidebar-on-shadow: none; /* the current row in the navigation */
 }
+/* the default light navigation marks the current row as a white chip with a hairline shadow; owner-picked navigation colours keep the tint */
+:root:not([data-theme="dark"]):not([data-nav-color]):not([data-palette]) { --sidebar-on: #ffffff; --sidebar-on-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
 [data-theme="dark"] {
-  --accent: #7f56d9; --accent-hover: #9e77ed; --accent-soft: #2a2140; --accent-ink: #ffffff;
-  --link: #b692f6; --ring: rgba(158, 119, 237, 0.28);
+  --accent: #f26a1b; --accent-hover: #ff8a4c; --accent-soft: #3a2417; --accent-ink: #ffffff;
+  --link: #ffa066; --ring: rgba(242, 106, 27, 0.3);
   --chrome: #0b0b0b; /* around the page card in the Inset style: the card (#181818) sits above it */
   --sidebar: #131313; --sidebar-ink: #e6e6e6; --sidebar-muted: #a3a3a3; --sidebar-line: #262626; --sidebar-accent: #212121; --rail: #1b1b1b;
 }
@@ -86,6 +89,12 @@
   --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-primary-ink: var(--sidebar-primary-ink); --color-inset: var(--inset);
   --color-link: var(--link); --color-ring: var(--ring);
   --color-danger: var(--danger); --color-success: var(--success); --color-warning: var(--warning);
+  --text-xs: 0.65625rem; --text-xs--line-height: 1rem;
+  --text-sm: 0.75rem; --text-sm--line-height: 1.125rem;
+  --text-base: 0.8125rem; --text-base--line-height: 1.25rem;
+  --text-lg: 0.9375rem; --text-lg--line-height: 1.375rem;
+  --text-xl: 1.0625rem; --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.25rem; --text-2xl--line-height: 1.625rem;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 

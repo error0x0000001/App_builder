@@ -10,7 +10,7 @@ import { PALETTES } from './palettes.js';
  */
 export const UI_OPTIONS = Object.freeze([
   {
-    key: 'layout', group: 'Navigation', label: 'Layout', type: 'choice', default: 'rail',
+    key: 'layout', group: 'Navigation', label: 'Layout', type: 'choice', default: 'sidebar',
     description: 'Icon rail with a section panel, a classic sidebar, or a bar along the top (phones always use the slide-out menu).',
     options: [{ value: 'rail', label: 'Rail' }, { value: 'sidebar', label: 'Sidebar' }, { value: 'topbar', label: 'Top bar' }],
   },
@@ -20,7 +20,7 @@ export const UI_OPTIONS = Object.freeze([
     options: [{ value: 'flat', label: 'Flat' }, { value: 'inset', label: 'Inset' }, { value: 'floating', label: 'Floating' }],
   },
   {
-    key: 'navColor', group: 'Colors', label: 'Navigation colour', type: 'swatch', default: 'navy',
+    key: 'navColor', group: 'Colors', label: 'Navigation colour', type: 'swatch', default: 'default',
     description: 'Colour of the sidebar or top bar.',
     options: [
       { value: 'default', label: 'Light', colors: ['#f9fafb', '#101828'] },
@@ -50,7 +50,7 @@ export const UI_OPTIONS = Object.freeze([
  * `navHex`/`accentHex` null = the built-in light navigation / the organisation's accent theme (or the palette's own accent).
  */
 export const UI_PRESETS = Object.freeze([
-  { id: 'untitled', label: 'Untitled', description: 'The built-in look: dark navy navigation, purple accent.', ui: { palette: 'default', navColor: 'navy', navHex: null, accentHex: null } },
+  { id: 'untitled', label: 'Conceptzilla', description: 'The built-in look: compact and flat, orange accent, light-grey navigation.', ui: { palette: 'default', navColor: 'default', navHex: null, accentHex: null } },
   { id: 'indigo', label: 'Indigo', description: 'Light navigation, indigo accent.', ui: { palette: 'default', navColor: 'default', navHex: null, accentHex: '#444ce7' } },
   { id: 'midnight', label: 'Midnight', description: 'Deep navy navigation, soft blue accent.', ui: { palette: 'default', navColor: 'default', navHex: '#00072d', accentHex: '#6b9bff' } },
   { id: 'ocean', label: 'Ocean', description: 'Dark teal-blue navigation, sky accent.', ui: { palette: 'default', navColor: 'default', navHex: '#0b4a6f', accentHex: '#0ba5ec' } },

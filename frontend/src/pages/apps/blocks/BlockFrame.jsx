@@ -56,8 +56,8 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
         <header className="flex flex-wrap items-center gap-3 px-1 pb-1 pt-2">
           {block.collapsible && <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Open' : 'Fold'} ${block.title || kind}`} onClick={() => setFolded((f) => !f)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon name={folded ? 'chevron-right' : 'chevron-down'} className="size-4 shrink-0 text-muted" /><h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title || kind}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3></button>}
           {!block.collapsible && block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3>}
-          {!block.collapsible && !(block.showTitle && block.title) && <span className="flex-1" />}
-          {toolbar}
+          {!block.collapsible && !(block.showTitle && block.title) && !toolbar && <span className="flex-1" />}
+          {toolbar && <div className={(!block.collapsible && !(block.showTitle && block.title)) ? 'min-w-0 flex-1' : 'min-w-0'}>{toolbar}</div>}
           {!footerActions && !actionsInBody && <ActionBar blockId={block.id} actions={block.actions.block} />}
         </header>
       ) : null}

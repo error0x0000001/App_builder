@@ -10,9 +10,9 @@ const hueClass = 'border-[color-mix(in_srgb,var(--c)_30%,transparent)] bg-[color
 /** A stable colour for a value (the same word is always the same colour), so tags and categories are told apart at a glance. */
 export const hueOf = (value) => HUES[[...String(value)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % HUES.length];
 
-/** Untitled UI badge: `tone` (semantic) or `hue` (blue | purple | pink | orange | teal | indigo); `dot` adds the leading status dot. */
+/** Status pill (Conceptzilla): small, upper-case, thinly outlined. `tone` (semantic) or `hue` (blue | purple | pink | orange | teal | indigo); `dot` adds the leading status dot. */
 export const Badge = ({ tone = 'neutral', hue, dot = false, children }) => (
-  <span style={hue ? { '--c': `var(--fi-${hue})` } : undefined} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium', hue ? hueClass : TONES[tone])}>
+  <span style={hue ? { '--c': `var(--fi-${hue})` } : undefined} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-1.5 py-px text-[10px] font-medium uppercase leading-4 tracking-[0.07em]', hue ? hueClass : TONES[tone])}>
     {dot && <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />}{children}
   </span>
 );

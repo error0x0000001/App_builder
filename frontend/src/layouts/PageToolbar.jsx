@@ -1,6 +1,12 @@
-/** An inline row at the top of a page body: a short note on the left (counts, status) and the page's actions on the right. It is not a header — no bar, no title, no border. */
+import { createPortal } from 'react-dom';
+import { usePageHeaderSlot } from './PageHeader.jsx';
+
+/** A page's actions (and a short note: counts, status). On desktop they sit in the page header's right side; where there is no header (phones, the home page) they are an inline row at the top of the body. */
 export function PageToolbar({ meta, children }) {
+  const slot = usePageHeaderSlot();
   if (!meta && !children) return null;
+  const note = meta && <span className="min-w-0 truncate text-xs text-muted">{meta}</span>;
+  if (slot) return createPortal(<>{note}{children}</>, slot);
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="min-w-0 truncate text-sm text-muted">{meta}</span>
