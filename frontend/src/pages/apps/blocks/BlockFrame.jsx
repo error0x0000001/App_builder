@@ -13,7 +13,7 @@ import { useStudio } from '../useApps.js';
 import { cn } from '../../../lib/cn.js';
 
 /** Every block sits in this frame: title, toolbar buttons, and — in Studio mode — the controls to move, configure and remove it. */
-export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix = null, bare = false, card = false, footerActions = false, actionsInBody = false, hideHeader = false }) {
+export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix = null, bare = false, card = false, footerActions = false, actionsInBody = false, hideHeader = false, above = null }) {
   const { studio, run, startBlockDrag, dragBlockId, meta, frame } = useStudio();
   const [folded, setFolded] = useState(Boolean(block.collapsible && block.collapsed));
   const kind = block.kind;
@@ -52,6 +52,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
       {panel === 'scope' && <DataScopeModal block={block} onClose={() => setPanel(null)} />}
       {panel === 'fields' && <FieldsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
+      {above}
       {!hideHeader && ((block.showTitle && block.title) || block.collapsible || (!footerActions && !actionsInBody && block.actions.block.length > 0) || toolbar) ? (
         <header className="flex flex-wrap items-center gap-3 px-4 pb-2 pt-3">
           {block.collapsible && <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Open' : 'Fold'} ${block.title || kind}`} onClick={() => setFolded((f) => !f)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon name={folded ? 'chevron-right' : 'chevron-down'} className="size-4 shrink-0 text-muted" /><h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title || kind}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3></button>}

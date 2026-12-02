@@ -6,7 +6,7 @@ import { SearchInput } from '../../../components/ui/SearchInput.jsx';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue.js';
 import { ActionBar } from '../ActionBar.jsx';
 import { GroupList } from '../search/GroupedTable.jsx';
-import { searchTree } from '../search/model.js';
+import { leaf, searchTree } from '../search/model.js';
 import { TableSearch } from '../search/TableSearch.jsx';
 import { Cell } from '../cells.jsx';
 import { useBlockData } from '../useApps.js';
@@ -27,6 +27,9 @@ export default function TableBlock({ block, onSettings }) {
   const rows = data.data?.rows ?? [];
   const from = (page - 1) * s.pageSize + 1;
   if (data.data && data.data.total !== undefined) known.current = data.data.total ?? data.data.totalAtLeast ?? 0; const total = known.current || null; const capped = data.data?.total === null || (data.data?.total === undefined && known.current >= 100000);
+  const viewField = (data.data?.search?.fields ?? []).find((f) => f.choices && f.groupable !== false);
+  const view = facets.find((f) => f.id === 'view')?.items[0]?.value ?? null;
+  const pickView = (c) => setFacets((list) => { const rest = list.filter((f) => f.id !== 'view'); return c.value === null ? rest : [...rest, { id: 'view', kind: 'view', field: viewField.key, title: viewField.label, items: [{ label: c.label, value: c.value, node: leaf(viewField.key, 'eq', c.value) }] }]; });
   const [picked, setPicked] = useState(() => new Set());
   usePageHeader(block.relatedField || !total ? {} : { count: total });
   const selection = { selected: picked, onToggle: (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; }), onToggleAll: (on) => setPicked(on ? new Set(rows.map((r) => r.id)) : new Set()) };
@@ -37,7 +40,14 @@ export default function TableBlock({ block, onSettings }) {
   ];
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for this table in its settings.</p></BlockFrame>;
   return (
-    <BlockFrame block={block} onSettings={onSettings} titleSuffix={block.relatedField && data.data ? `(${total})` : null} toolbar={data.data?.search ? <TableSearch meta={data.data.search} facets={facets} setFacets={setFacets} groupBy={groupBy} setGroupBy={setGroupBy} sort={sort} setSort={(v) => { setSort(typeof v === 'function' ? v(sort) : v); reset(); }} /> : <SearchInput className="w-48" label="Search" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} onClear={() => setQ('')} />}>
+    <BlockFrame block={block} onSettings={onSettings} above={viewField ? (
+      <div role="tablist" className="flex gap-5 border-b border-line px-4">
+        {[{ value: null, label: 'All' }, ...viewField.choices].map((c) => {
+          const on = (view ?? null) === c.value;
+          return <button key={c.value ?? 'all'} type="button" role="tab" aria-selected={on} onClick={() => pickView(c)} className={`-mb-px border-b-2 py-2.5 text-[12px] outline-none ${on ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink'}`}>{c.label}</button>;
+        })}
+      </div>
+    ) : null} titleSuffix={block.relatedField && data.data ? `(${total})` : null} toolbar={data.data?.search ? <TableSearch meta={data.data.search} facets={facets} setFacets={setFacets} groupBy={groupBy} setGroupBy={setGroupBy} sort={sort} setSort={(v) => { setSort(typeof v === 'function' ? v(sort) : v); reset(); }} /> : <SearchInput className="w-48" label="Search" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} onClear={() => setQ('')} />}>
             {data.data?.grouped ? <GroupList block={block} data={data.data} depth={0} levels={levels} filter={tree} sort={sort} columns={columns} density={s.density} /> : <>
       <DataTable selection={selection} rows={rows} columns={columns} loading={data.isPending} density={s.density} striped={s.striped} empty="No records match." sort={sort ?? undefined}
         onSort={(key) => { setSort((cur) => (cur?.key === key ? (cur.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' })); reset(); }}
