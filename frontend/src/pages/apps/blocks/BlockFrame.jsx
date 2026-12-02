@@ -53,7 +53,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
       {panel === 'fields' && <FieldsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {!hideHeader && ((block.showTitle && block.title) || block.collapsible || (!footerActions && !actionsInBody && block.actions.block.length > 0) || toolbar) ? (
-        <header className="flex flex-wrap items-center gap-3 px-1 pb-1 pt-2">
+        <header className="flex flex-wrap items-center gap-3 px-4 pb-2 pt-3">
           {block.collapsible && <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Open' : 'Fold'} ${block.title || kind}`} onClick={() => setFolded((f) => !f)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon name={folded ? 'chevron-right' : 'chevron-down'} className="size-4 shrink-0 text-muted" /><h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title || kind}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3></button>}
           {!block.collapsible && block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3>}
           {!block.collapsible && !(block.showTitle && block.title) && !toolbar && <span className="flex-1" />}

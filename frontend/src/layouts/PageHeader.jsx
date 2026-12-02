@@ -22,8 +22,9 @@ export function usePageHeader({ title, count } = {}) {
   const setCustom = ctx?.setCustom;
   useEffect(() => {
     if (!setCustom) return undefined;
-    setCustom({ title, count });
-    return () => setCustom({});
+    const mine = Object.fromEntries(Object.entries({ title, count }).filter(([, v]) => v !== undefined));
+    setCustom((c) => ({ ...c, ...mine }));
+    return () => setCustom((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !(k in mine))));
   }, [setCustom, title, count]);
 }
 

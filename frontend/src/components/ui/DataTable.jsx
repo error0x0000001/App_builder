@@ -41,7 +41,7 @@ function ResizeHandle({ label, width, onResize }) {
 }
 
 function SortIcon({ dir }) {
-  return <Icon name={dir === 'asc' ? 'arrow-up' : dir === 'desc' ? 'arrow-down' : 'chevrons-up-down'} className={cn('size-3.5 shrink-0', dir ? 'text-accent' : 'text-placeholder')} />;
+  return <Icon name={dir === 'asc' ? 'arrow-up' : dir === 'desc' ? 'arrow-down' : 'chevrons-up-down'} className={cn('size-3.5 shrink-0', dir ? 'text-accent' : 'text-transparent group-hover/th:text-placeholder')} />;
 }
 
 /**
@@ -51,8 +51,8 @@ function SortIcon({ dir }) {
  * `sort` = { key, dir: 'asc' | 'desc' } and `onSort(key)` make columns with `sortable` clickable — the data layer does the sorting.
  * Selection: `{ selected:Set, onToggle(id), onToggleAll(checked) }`. Presentation only — no data logic.
  */
-const DENSITY = { compact: 'h-9', normal: 'h-11', comfortable: 'h-14' };
-export function DataTable({ columns, rows, rowKey = 'id', selection, onRowClick, loading = false, empty = 'Nothing to show', footer, sort, onSort, storageKey, className, density = 'normal', striped = true, rowProps }) {
+const DENSITY = { compact: 'h-9', normal: 'h-[45px]', comfortable: 'h-14' };
+export function DataTable({ columns, rows, rowKey = 'id', selection, onRowClick, loading = false, empty = 'Nothing to show', footer, sort, onSort, storageKey, className, density = 'normal', striped = false, rowProps }) {
   const allSelected = rows.length > 0 && rows.every((r) => selection?.selected.has(r[rowKey]));
   const { widthOf, set, widths } = useColumnWidths(columns, storageKey);
   const total = widths.reduce((a, b) => a + b, 0) + (selection ? SELECT_WIDTH : 0);
@@ -66,7 +66,7 @@ export function DataTable({ columns, rows, rowKey = 'id', selection, onRowClick,
             {columns.map((c, i) => <col key={c.key} style={{ width: widths[i] }} />)}
           </colgroup>
           <thead>
-            <tr className="h-8 bg-surface-2 text-left [&>th:first-child]:rounded-l-md [&>th:last-child]:rounded-r-md">
+            <tr className="h-9 border-b border-line bg-surface text-left [&>th:first-child]:rounded-l-md [&>th:last-child]:rounded-r-md">
               {selection && <th scope="col" className="pl-4 pr-0"><Checkbox aria-label="Select all" checked={allSelected} onChange={(e) => selection.onToggleAll(e.target.checked)} /></th>}
               {columns.map((c) => {
                 const sortable = c.sortable && onSort;
@@ -74,7 +74,7 @@ export function DataTable({ columns, rows, rowKey = 'id', selection, onRowClick,
                 return (
                   <th key={c.key} scope="col" aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined} className={cn('relative px-4 text-[10px] font-normal uppercase tracking-[0.07em] text-muted', ALIGN[c.align])}>
                     {sortable ? (
-                      <button type="button" onClick={() => onSort(c.key)} title={`Sort by ${c.label}`} className={cn('inline-flex max-w-full items-center gap-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-accent', c.align === 'right' && 'flex-row-reverse')}>
+                      <button type="button" onClick={() => onSort(c.key)} title={`Sort by ${c.label}`} className={cn('inline-flex max-w-full items-center gap-1 rounded uppercase tracking-[0.07em] outline-none focus-visible:ring-2 focus-visible:ring-accent', c.align === 'right' && 'flex-row-reverse')}>
                         <span className="truncate">{c.label}</span><SortIcon dir={dir} />
                       </button>
                     ) : <span className="block truncate">{c.label}</span>}
@@ -90,12 +90,12 @@ export function DataTable({ columns, rows, rowKey = 'id', selection, onRowClick,
                 key={row[rowKey]}
                 {...(rowProps?.(row) ?? {})}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={cn(DENSITY[density] ?? 'h-11', 'border-t border-line', striped && 'even:bg-[color-mix(in_srgb,var(--ink)_3%,var(--surface))]', onRowClick && 'cursor-pointer hover:bg-accent-soft')}
+                className={cn(DENSITY[density] ?? 'h-11', 'group/row border-t border-line', striped && 'even:bg-[color-mix(in_srgb,var(--ink)_3%,var(--surface))]', onRowClick && 'cursor-pointer hover:bg-accent-soft')}
               >
                 {selection && <td className="pl-4 pr-0" onClick={(e) => e.stopPropagation()}><Checkbox aria-label="Select row" checked={selection.selected.has(row[rowKey])} onChange={() => selection.onToggle(row[rowKey])} /></td>}
                 {columns.map((c) => {
                   const value = c.render ? c.render(row) : row[c.key];
-                  return <td key={c.key} title={!c.wrap && (typeof value === 'string' || typeof value === 'number') ? String(value) : undefined} className={cn('border-l border-line px-4 py-1.5 text-ink first:border-l-0', c.wrap ? 'whitespace-normal break-words' : 'truncate', ALIGN[c.align], c.className)}>{value}</td>;
+                  return <td key={c.key} title={!c.wrap && (typeof value === 'string' || typeof value === 'number') ? String(value) : undefined} className={cn('px-4 py-1.5 text-ink', c.wrap ? 'whitespace-normal break-words' : 'truncate', ALIGN[c.align], c.className)}>{value}</td>;
                 })}
               </tr>
             ))}

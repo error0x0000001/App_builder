@@ -36,6 +36,20 @@ export default function StatsBlock({ block, onSettings }) {
   return (
     <BlockFrame block={block} onSettings={onSettings}>
       {!d ? <div className="grid place-items-center py-8"><Spinner /></div> : (
+        s.style === 'plain' ? (
+          <div className="-mx-4 grid divide-x divide-line border-y border-line" style={{ gridTemplateColumns: `repeat(${Math.min(d.cards.length, s.columns || 4)}, minmax(0, 1fr))` }}>
+            {d.cards.map((c, i) => (
+              <div key={c.label} className="flex min-w-0 items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-[12px] text-ink">{c.label}</p>
+                  <p className="flex items-baseline gap-1.5"><span className="text-[26px] font-medium leading-tight tracking-tight text-ink">{c.value.toLocaleString()}</span>
+                    {s.showTrend && <span className={cn('text-[11px] font-medium', c.delta >= 0 ? 'text-success' : 'text-danger')}>{c.delta >= 0 ? '↗' : '↘'} {Math.abs(c.delta)}%</span>}</p>
+                </div>
+                {s.showTrend && <div className="w-24 shrink-0"><Sparkline values={c.spark} color="var(--accent)" height={32} label={`${c.label} trend`} /></div>}
+              </div>
+            ))}
+          </div>
+        ) :
         <div className={cn('grid gap-3', COLS[s.columns] ?? COLS[4])}>
           {d.cards.map((c, i) => {
             const hue = PALETTE[i % PALETTE.length];
