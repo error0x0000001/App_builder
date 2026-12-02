@@ -24,7 +24,7 @@ export function useNavSections() {
 }
 
 /** Panel rows are 44px: 22px icon, 15px label, optional "+" on the right; active = tinted. */
-const ROW = 'flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-[7px] px-2.5 text-[13px] text-sidebar-ink outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring';
+const ROW = 'flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-[7px] px-2.5 text-[12px] text-sidebar-ink outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring';
 export const ROW_ACTION = 'grid size-7 shrink-0 place-items-center rounded-md text-sidebar-muted outline-none hover:bg-sidebar-accent hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-ring';
 
 /** A live count for items that have one (Chat shows its unread messages); otherwise the static `badge` from navigation.js. */

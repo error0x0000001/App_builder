@@ -40,7 +40,7 @@ export function PageHeader() {
   const title = ctx.custom.title ?? pageFor(pathname).label;
   return (
     <header className="hidden h-12 shrink-0 items-center gap-1.5 border-b border-line bg-surface px-3.5 md:flex">
-      <h1 className="truncate text-lg font-medium tracking-tight text-ink">
+      <h1 className="truncate text-[18px] font-medium tracking-[-0.01em] text-ink">
         {title}{ctx.custom.count != null && <span className="ml-1.5 text-[15px] font-normal text-placeholder">{ctx.custom.count}</span>}
       </h1>
       <div ref={ctx.setSlot} className="ml-auto flex min-w-0 items-center gap-2" />
