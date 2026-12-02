@@ -111,7 +111,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
   const blockCount = layout.rows.reduce((n, r) => n + r.columns.reduce((k, c) => k + c.blocks.length, 0), 0);
 
   const renderZone = (zoneTabId, zoneLayout, zoneSort, compact = false) => (
-    <div ref={zoneSort.containerRef} className={studio ? 'flex flex-col' : 'flex flex-col gap-4'}>
+    <div ref={zoneSort.containerRef} className={studio ? 'flex flex-col' : 'flex flex-col'}>
       {zoneLayout.rows.length === 0 && !compact && (
         <div className="grid place-items-center rounded-xl bg-surface-2 px-6 py-16 text-center">
           <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-link"><Icon name="layers" className="size-6" /></span>
@@ -133,7 +133,7 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
                   {row.columns.length < 4 && !frame && <Button size="sm" variant="ghost" onClick={() => run(() => appsApi.addColumn(zoneTabId, row.id)).catch(() => {})}><Icon name="plus" />Add column</Button>}
                 </div>
               )}
-              <div className="grid grid-cols-1 items-start gap-4 md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
+              <div className="grid grid-cols-1 items-start gap-0 md:divide-x md:divide-line md:[grid-template-columns:var(--cols)]" style={{ '--cols': row.columns.map((c) => `minmax(0, ${widths?.[c.id] ?? c.widthPct}fr)`).join(' ') }}>
                 {row.columns.map((col, ci) => (
                   <div key={col.id} data-col-id={col.id} data-row-id={row.id} data-row-cols={row.columns.length} className={cn('relative', studio ? 'space-y-4 rounded-xl bg-surface-2/50 p-2 pt-5' : 'space-y-4')}>
                     {studio && !frame && (
@@ -179,8 +179,8 @@ export default function PageView({ appKey, routeId, canStudio, recordId = null, 
       )}
       {error && <ErrorBox error={error} />}
       {frame && renderZone(frame.topTabId, frame.top, topSort, true)}
-      <div className={sideShown ? (frame.look === 'odoo' ? 'grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_24rem]' : 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]') : 'contents'}>
-        <div className={frame ? 'min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4' : 'contents'}>
+      <div className={sideShown ? (frame.look === 'odoo' ? 'grid items-start gap-0 2xl:grid-cols-[minmax(0,1fr)_24rem]' : 'grid items-start gap-0 lg:grid-cols-[minmax(0,1fr)_22rem]') : 'contents'}>
+        <div className={frame ? 'min-w-0' : 'contents'}>
         {(visibleTabs.length > 1 || studio) && (
           <div className="flex items-center gap-2">
             <Tabs className="flex-1" label="Page tabs" onReorder={studio ? (ids) => run(() => appsApi.orderTabs(ids)).catch(() => {}) : undefined} value={tabId} onChange={setTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: t.hidden ? `${t.title} (hidden)` : t.title }))} />

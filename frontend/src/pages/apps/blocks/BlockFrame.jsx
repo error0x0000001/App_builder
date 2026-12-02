@@ -21,7 +21,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
   const [panel, setPanel] = useState(null);
   const k = meta?.blockKinds.find((x) => x.id === kind);
   return (
-    <section data-block-id={block.id} data-related-list={block.relatedField && block.kind === 'table' ? block.object?.id : undefined} className={cn('group/block relative flex min-w-0 flex-col rounded-xl', bare ? '' : 'bg-surface', card && 'border border-line px-3 pb-1', dragBlockId === block.id && 'opacity-40', studio && 'mt-3 pt-4 transition-shadow hover:ring-2 hover:ring-accent/40 focus-within:ring-2 focus-within:ring-accent/40')} style={block.heightPx ? { minHeight: block.heightPx } : undefined}>
+    <section data-block-id={block.id} data-related-list={block.relatedField && block.kind === 'table' ? block.object?.id : undefined} className={cn('group/block relative flex min-w-0 flex-col border-b border-line', card && 'px-4 pb-1', dragBlockId === block.id && 'opacity-40', studio && 'mt-3 pt-4 transition-shadow hover:ring-2 hover:ring-accent/40 focus-within:ring-2 focus-within:ring-accent/40')} style={block.heightPx ? { minHeight: block.heightPx } : undefined}>
       {studio && (
         <div className="absolute -top-3 left-3 right-3 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover/block:opacity-100 group-focus-within/block:opacity-100">
           <span role="button" tabIndex={-1} aria-label={`Drag to move: ${block.title || kind}`} title="Drag to move" className={gripClass} style={{ touchAction: 'none' }} onPointerDown={(e) => startBlockDrag?.(block)(e)}><Icon name="drag" className="size-4" /></span>

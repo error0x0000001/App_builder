@@ -46,7 +46,7 @@ function Runs({ id }) {
   const runs = q.data?.runs ?? [];
   if (!runs.length) return <p className="py-8 text-center text-sm text-muted">No runs yet.</p>;
   return (
-    <ul className="divide-y divide-line rounded-xl border border-line">
+    <ul className="divide-y divide-line">
       {runs.map((r) => (
         <li key={r.id} className="p-3 text-sm">
           <div className="flex items-center gap-2"><Badge tone={statusTone[r.status] ?? 'neutral'} dot>{r.status}</Badge><span className="text-muted">{r.trigger}</span><span className="ml-auto text-xs text-placeholder">{new Date(r.startedAt ?? r.started_at).toLocaleString()} · {r.ms ?? r.durationMs ?? 0} ms</span></div>

@@ -14,7 +14,7 @@ export default function SmartButtonsBlock({ block, onSettings }) {
     <BlockFrame block={block} onSettings={onSettings} hideHeader bare>
       {!d ? <div className="grid place-items-center py-3"><Spinner /></div> : d.buttons.length === 0 ? <p className="text-right text-xs text-muted">No related records are linked to this object yet.</p> : (
         block.settings.style === 'links' ? (
-          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+          <ul className="divide-y divide-line">
             {d.buttons.map((b, i) => (
               <li key={b.objectId}>
                 <button type="button" onClick={() => focusRelated(b.objectId)} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring">

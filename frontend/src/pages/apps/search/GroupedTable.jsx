@@ -21,7 +21,7 @@ export function GroupList({ block, data, depth, levels, filter, sort, columns, d
   const toggle = (id) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const labelOf = (k) => data.columns?.find((c) => `sum:${c.key}` === k)?.label ?? k.split(':')[1];
   return (
-    <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="divide-y divide-line">
       {data.groups.map((g) => {
         const id = String(g.key ?? '∅'); const isOpen = open.has(id); const inner = andNodes(filter, g.node);
         return (

@@ -1,7 +1,7 @@
 import { cn } from '../../lib/cn.js';
 
 /** One row in a bordered list (sessions, members, activity, invitations). */
-export const List = ({ children, className }) => <ul className={cn('divide-y divide-line overflow-hidden rounded-lg border border-line', className)}>{children}</ul>;
+export const List = ({ children, className }) => <ul className={cn('divide-y divide-line', className)}>{children}</ul>;
 
 export function ListRow({ leading, title, subtitle, trailing }) {
   return (

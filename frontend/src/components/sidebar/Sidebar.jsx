@@ -46,7 +46,7 @@ export function Sidebar({ label = 'Sidebar', children }) {
 export function SidebarInset({ children, panes = false, bare: noCard = false }) {
   const { layout, variant, isMobile } = useSidebar();
   // A page with no content area at all (the home page): its blocks sit straight on the page background in every style, never in a card.
-  if (noCard) return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">{children}</div>;
+  if (noCard) return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">{children}</div>;
   const card = variant !== 'flat';
   const bare = panes && variant === 'floating' && !isMobile; // a page of floating panes: the panes are the cards
   return <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', card && !bare ? 'bg-surface' : 'bg-inset', card && !bare && 'rounded-xl border border-line', card && (layout === 'topbar' ? 'm-2 mt-0' : 'm-2 md:ml-0'))}>{children}</div>;

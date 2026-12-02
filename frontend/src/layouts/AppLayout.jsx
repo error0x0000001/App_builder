@@ -25,7 +25,7 @@ function Shell({ bleed, panes, bare }) {
       <MobileBar />
       {!bare && <PageHeader />}
       <main className={cn('min-h-0 flex-1', bleed ? 'overflow-hidden' : 'overflow-y-auto')}>
-        {bleed ? <Outlet /> : <div className="space-y-6 px-4 pb-4 pt-5"><Outlet /></div>}
+        {bleed ? <Outlet /> : <Outlet />}
       </main>
     </SidebarInset>
   );

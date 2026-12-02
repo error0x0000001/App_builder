@@ -7,7 +7,7 @@ import { isVisibleTo, NAV, NAV_ITEMS } from '../../../../layouts/navigation.js';
 import { useApps } from '../../useApps.js';
 
 /** The home blocks share one card look; its colours are the app theme's tokens. */
-export const HOME_CARD = 'min-w-0 border border-line bg-surface p-4 rounded-(--home-radius,1.5rem) shadow-(--home-shadow,none)';
+export const HOME_CARD = 'min-w-0 border-b border-line p-4';
 
 const FALLBACK = ['--accent', '--fi-blue', '--fi-teal', '--fi-pink'];
 /** The i-th home colour: derived from the navigation / theme colour (`--home-c1…c4`, see color.js), the built-in brand colours otherwise. */
@@ -36,7 +36,7 @@ export function useHomeData() {
 export function Tile({ to, icon, label, description, onHover, style = 'grid', i = 0 }) {
   if (style === 'grid') {
     return (
-      <Link to={to} onMouseEnter={onHover} onFocus={onHover} className="group flex min-h-28 min-w-0 flex-col items-center justify-center gap-2.5 rounded-2xl border border-line bg-surface px-1.5 py-3 text-center sm:px-3 outline-none transition-colors hover:border-accent hover:bg-accent-soft focus-visible:ring-4 focus-visible:ring-ring">
+      <Link to={to} onMouseEnter={onHover} onFocus={onHover} className="group flex min-h-28 min-w-0 flex-col items-center justify-center gap-2.5 rounded-lg bg-surface px-1.5 py-3 text-center sm:px-3 outline-none transition-colors hover:border-accent hover:bg-accent-soft focus-visible:ring-4 focus-visible:ring-ring">
         <TintIcon icon={icon} i={i} />
         <span className="line-clamp-2 w-full break-words text-[13px] font-medium leading-snug text-ink sm:text-sm">{label}</span>
       </Link>

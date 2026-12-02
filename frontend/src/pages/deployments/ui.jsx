@@ -13,7 +13,7 @@ const wash = (color) => ({ '--c': VAR[color] ?? VAR.brand, background: 'linear-g
 /** A page's banner: coloured wash, icon tile, title, one line of help, actions on the right and an optional KPI row. Replaces a plain heading. */
 export function Hero({ icon, color = 'brand', title, subtitle, actions, children, className }) {
   return (
-    <header style={wash(color)} className={cn('rounded-2xl border border-line p-4 sm:p-5', className)}>
+    <header style={wash(color)} className={cn('border-b border-line p-4', className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <span style={{ '--c': VAR[color] }} className="grid size-12 shrink-0 place-items-center rounded-xl bg-surface text-(--c) ring-1 ring-line"><Icon name={icon} className="size-6" /></span>
         <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold tracking-tight text-ink">{title}</h1>{subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}</div>
@@ -32,7 +32,7 @@ export function Kpi({ icon, color = 'brand', label, value, caption, to }) {
       <span className="min-w-0"><span className="block text-2xl font-semibold leading-none tracking-tight text-ink">{value}</span><span className="mt-1 block truncate text-xs font-medium text-muted">{label}</span>{caption && <span className="block truncate text-[11px] text-placeholder">{caption}</span>}</span>
     </>
   );
-  const cls = 'flex items-center gap-3 rounded-xl border border-line bg-surface p-3';
+  const cls = 'flex items-center gap-3 border-r border-line p-3';
   return to ? <a href={to} className={cn(cls, 'transition-colors hover:border-line-strong')}>{body}</a> : <div className={cls}>{body}</div>;
 }
 export const KpiStrip = ({ children, className }) => <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>{children}</div>;
@@ -40,7 +40,7 @@ export const KpiStrip = ({ children, className }) => <div className={cn('grid gr
 /** A titled block with a coloured icon tile — the building block of every page body. */
 export function Panel({ icon, color = 'brand', title, description, action, children, className, bodyClassName }) {
   return (
-    <section className={cn('rounded-xl border border-line bg-surface', className)}>
+    <section className={cn('border-b border-line', className)}>
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
         {icon && <FeaturedIcon icon={icon} color={color} size="sm" shape="square" />}
         <div className="min-w-0 flex-1"><h2 className="truncate text-sm font-semibold text-ink">{title}</h2>{description && <p className="truncate text-xs text-muted">{description}</p>}</div>
