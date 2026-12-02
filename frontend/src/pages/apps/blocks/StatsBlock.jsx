@@ -34,12 +34,12 @@ export default function StatsBlock({ block, onSettings }) {
     );
   }
   return (
-    <BlockFrame block={block} onSettings={onSettings} hideHeader={s.style === 'plain'}>
+    <BlockFrame block={block} onSettings={onSettings} hideHeader={s.style === 'plain'} flush={s.style === 'plain'}>
       {!d ? <div className="grid place-items-center py-8"><Spinner /></div> : (
         s.style === 'plain' ? (
           <div className="grid divide-x divide-line border-b border-line" style={{ gridTemplateColumns: `repeat(${Math.min(d.cards.length, s.columns || 4)}, minmax(0, 1fr))` }}>
             {d.cards.map((c, i) => (
-              <div key={c.label} className="flex min-w-0 items-center justify-between gap-3 px-4 py-3">
+              <div key={c.label} className="flex min-w-0 items-center justify-between gap-2 px-3.5 py-4">
                 <div className="min-w-0">
                   <p className="truncate text-[12px] text-ink">{c.label}</p>
                   <p className="flex items-baseline gap-1.5"><span className="text-[26px] font-medium leading-tight tracking-tight text-ink">{c.value.toLocaleString()}</span>

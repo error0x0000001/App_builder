@@ -13,7 +13,7 @@ import { useStudio } from '../useApps.js';
 import { cn } from '../../../lib/cn.js';
 
 /** Every block sits in this frame: title, toolbar buttons, and — in Studio mode — the controls to move, configure and remove it. */
-export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix = null, bare = false, card = false, footerActions = false, actionsInBody = false, hideHeader = false, above = null }) {
+export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix = null, bare = false, card = false, footerActions = false, actionsInBody = false, hideHeader = false, above = null, flush = false }) {
   const { studio, run, startBlockDrag, dragBlockId, meta, frame } = useStudio();
   const [folded, setFolded] = useState(Boolean(block.collapsible && block.collapsed));
   const kind = block.kind;
@@ -54,7 +54,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
       {panel === 'buttons' && <ButtonsPopover block={block} meta={meta} anchorRef={gear} onClose={() => setPanel(null)} />}
       {above}
       {!hideHeader && ((block.showTitle && block.title) || block.collapsible || (!footerActions && !actionsInBody && block.actions.block.length > 0) || toolbar) ? (
-        <header className="flex flex-wrap items-center gap-3 px-4 pb-2 pt-3">
+        <header className="flex flex-wrap items-center gap-2 px-3.5 pb-[13px] pt-5">
           {block.collapsible && <button type="button" aria-expanded={!folded} aria-label={`${folded ? 'Open' : 'Fold'} ${block.title || kind}`} onClick={() => setFolded((f) => !f)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon name={folded ? 'chevron-right' : 'chevron-down'} className="size-4 shrink-0 text-muted" /><h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title || kind}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3></button>}
           {!block.collapsible && block.showTitle && block.title && <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{block.title}{titleSuffix && <span className="ml-1.5 font-normal text-muted">{titleSuffix}</span>}</h3>}
           {!block.collapsible && !(block.showTitle && block.title) && !toolbar && <span className="flex-1" />}
@@ -62,7 +62,7 @@ export function BlockFrame({ block, children, onSettings, toolbar, titleSuffix =
           {!footerActions && !actionsInBody && <ActionBar blockId={block.id} actions={block.actions.block} />}
         </header>
       ) : null}
-      {!folded && <div className="min-h-0 flex-1 px-1 py-3">{actionsInBody && block.actions.block.length > 0 && <div className="mb-3"><ActionBar blockId={block.id} actions={block.actions.block} /></div>}{children}</div>}
+      {!folded && <div className={flush ? 'min-h-0 flex-1' : 'min-h-0 flex-1 px-3.5 py-3.5'}>{actionsInBody && block.actions.block.length > 0 && <div className="mb-3"><ActionBar blockId={block.id} actions={block.actions.block} /></div>}{children}</div>}
       {!folded && footerActions && block.actions.block.length > 0 && <footer className="px-1 py-3"><ActionBar blockId={block.id} actions={block.actions.block} /></footer>}
     </section>
   );

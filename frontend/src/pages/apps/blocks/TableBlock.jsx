@@ -40,11 +40,11 @@ export default function TableBlock({ block, onSettings }) {
   ];
   if (!block.object) return <BlockFrame block={block} onSettings={onSettings}><p className="text-sm text-muted">Choose an object for this table in its settings.</p></BlockFrame>;
   return (
-    <BlockFrame block={block} onSettings={onSettings} above={viewField ? (
-      <div role="tablist" className="flex gap-5 border-b border-line px-4">
+    <BlockFrame block={block} onSettings={onSettings} flush above={viewField ? (
+      <div role="tablist" className="flex border-b border-line px-3.5">
         {[{ value: null, label: 'All' }, ...viewField.choices].map((c) => {
           const on = (view ?? null) === c.value;
-          return <button key={c.value ?? 'all'} type="button" role="tab" aria-selected={on} onClick={() => pickView(c)} className={`-mb-px border-b-2 py-2.5 text-[12px] outline-none ${on ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink'}`}>{c.label}</button>;
+          return <button key={c.value ?? 'all'} type="button" role="tab" aria-selected={on} onClick={() => pickView(c)} className={`-mb-px h-10 border-b-2 px-[13px] text-[12px] outline-none ${on ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink'}`}>{c.label}</button>;
         })}
       </div>
     ) : null} titleSuffix={block.relatedField && data.data ? `(${total})` : null} toolbar={data.data?.search ? <TableSearch meta={data.data.search} facets={facets} setFacets={setFacets} groupBy={groupBy} setGroupBy={setGroupBy} sort={sort} setSort={(v) => { setSort(typeof v === 'function' ? v(sort) : v); reset(); }} /> : <SearchInput className="w-48" label="Search" placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} onClear={() => setQ('')} />}>
